@@ -14,3 +14,12 @@ PRODUCT_USE_DYNAMIC_PARTITIONS := true
 PRODUCT_PACKAGES += \
     android.hardware.fastboot@1.0-impl-mock \
     fastbootd
+
+# Crypto / Keymint dependencies
+PRODUCT_PACKAGES += \
+    android.hardware.keymaster@4.0 \
+    android.hardware.keymaster@4.1 \
+    libhardware_legacy \
+    libjsoncpp \
+    libkeymaster4_1support \
+    libkeymaster4support

@@ -1,9 +1,8 @@
 import /init.recovery.teegris.rc
 
-on early-init
-    mkdir /mnt/vendor/efs 0771 radio system
-    start extract_ta
-    mount_all /system/etc/recovery.fstab
+on init
+    write /proc/sys/kernel/hung_task_timeout_secs 0
+    start watchdogd
 
 on late-init
     setprop sys.usb.controller 13200000.dwc3
@@ -15,9 +14,18 @@ on late-init
 on fs
     wait /dev/block/platform/${ro.boot.boot_devices}
     symlink /dev/block/platform/${ro.boot.boot_devices} /dev/block/bootdevice
+    symlink /dev/block/platform/${ro.boot.boot_devices}/by-name /dev/block/by-name
+    mkdir /mnt/vendor/efs 0771 radio system
+    mkdir /efs 0771 radio system
+    start extract_ta
 
 on boot
     start health-hal-2-1
+
+service watchdogd /system/bin/watchdogd 10 20
+    class core
+    oneshot
+    seclabel u:r:watchdogd:s0
 
 service extract_ta /vendor/bin/extract_ta.sh
     user root
