@@ -24,8 +24,21 @@ if [ ! -e "/dev/block/mapper/vendor" ]; then
   exit 0
 fi
 
+mkdir -p "/tmp/system"
+if [ -e "/dev/block/mapper/system" ] && mount -o ro "/dev/block/mapper/system" "/tmp/system"; then
+  SYS_REL=$(grep -m1 '^ro.build.version.release=' /tmp/system/system/build.prop 2>/dev/null | cut -d= -f2)
+  SYS_PATCH=$(grep -m1 '^ro.build.version.security_patch=' /tmp/system/system/build.prop 2>/dev/null | cut -d= -f2)
+  [ -n "$SYS_REL" ] && /system/bin/resetprop ro.build.version.release "$SYS_REL"
+  [ -n "$SYS_PATCH" ] && /system/bin/resetprop ro.build.version.security_patch "$SYS_PATCH"
+  umount "/tmp/system"
+fi
+rmdir "/tmp/system" 2>/dev/null
+
 mkdir -p "/tmp/vendor";
 if mount -o ro "/dev/block/mapper/vendor" "/tmp/vendor"; then
+  VND_PATCH=$(grep -m1 '^ro.vendor.build.security_patch=' /tmp/vendor/build.prop 2>/dev/null | cut -d= -f2)
+  [ -n "$VND_PATCH" ] && /system/bin/resetprop ro.vendor.build.security_patch "$VND_PATCH"
+
   mkdir -m 755 "/vendor/tee";
   mkdir -m 755 "/vendor/tee/driver";
 
@@ -49,6 +62,9 @@ if mount -o ro "/dev/block/mapper/vendor" "/tmp/vendor"; then
 fi
 
 rm -r "/tmp/vendor";
+
+# Ensure stock /vendor is not hiding ramdisk /vendor/lib64 & /vendor/tee
+umount -l /vendor 2>/dev/null
 
 setprop "crypto.ready" "1";
 

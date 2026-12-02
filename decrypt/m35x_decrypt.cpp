@@ -80,8 +80,8 @@ struct fscrypt_add_key_arg_local {
     struct fscrypt_key_specifier_local key_spec;
     __u32 raw_size;
     __u32 key_id;
-    __u32 flags;
     __u32 __reserved[7];
+    __u32 flags;
     __u8 raw[];
 };
 #define FS_IOC_ADD_ENCRYPTION_KEY_LOCAL _IOWR('f', 23, struct fscrypt_add_key_arg_local)
