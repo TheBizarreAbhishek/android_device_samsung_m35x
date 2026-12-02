@@ -13,10 +13,16 @@
 # limitations under the License.
 #
 
-while ! test -e "/dev/block/mapper/vendor";
-do
-  sleep 1;
-done;
+COUNT=0
+while [ ! -e "/dev/block/mapper/vendor" ] && [ "$COUNT" -lt 15 ]; do
+  sleep 1
+  COUNT=$((COUNT + 1))
+done
+
+if [ ! -e "/dev/block/mapper/vendor" ]; then
+  setprop "crypto.ready" "1"
+  exit 0
+fi
 
 mkdir -p "/tmp/vendor";
 if mount -o ro "/dev/block/mapper/vendor" "/tmp/vendor"; then

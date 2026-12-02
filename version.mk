@@ -1,1 +1,1 @@
-TW_DEVICE_VERSION := Abhishek Babu
+TW_DEVICE_VERSION := Abhishek Babu v2

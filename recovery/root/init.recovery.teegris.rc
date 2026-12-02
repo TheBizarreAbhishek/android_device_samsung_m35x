@@ -11,11 +11,13 @@ on fs
 
 on property:hwservicemanager.ready=true && property:crypto.ready=1
     start tz_service
-    wait_for_prop vendor.tzdaemon Ready
+
+on property:vendor.tzdaemon=Ready
     setprop vendor.TEEGRIS.loaded true
     write /proc/iccc_ready 1
     start tzts_service
-    wait_for_prop vendor.tzts_daemon Ready
+
+on property:vendor.tzts_daemon=Ready
     start vendor.keymint-default
     start vendor.gatekeeper-1-0
 
