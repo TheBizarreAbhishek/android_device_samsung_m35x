@@ -1,6 +1,7 @@
 name: TWRP
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - 'android-12.1'
