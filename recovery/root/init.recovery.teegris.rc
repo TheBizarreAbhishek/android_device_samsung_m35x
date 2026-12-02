@@ -68,6 +68,7 @@ service hermesd /vendor/bin/hermesd /data/vendor/gatekeeper
     interface android.hardware.weaver@1.0::IWeaver default
     user root
     group root system 5678
+    socket hermes_secnvm stream 660 root system
     setenv LD_LIBRARY_PATH /vendor/lib64:/vendor/lib:/system/lib64:/system/lib:/sbin
     disabled
     seclabel u:r:recovery:s0
