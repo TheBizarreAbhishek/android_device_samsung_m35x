@@ -1,3 +1,6 @@
+on init
+    exec -- /system/bin/resetprop ro.build.version.release 17
+
 on property:ro.crypto.state=encrypted && property:ro.crypto.type=file
     install_keyring
 

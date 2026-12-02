@@ -66,6 +66,7 @@ using aidl::android::hardware::security::keymint::Tag;
     } while (0)
 
 #define KEY_SPEC_TYPE_IDENTIFIER 2u
+#define FSCRYPT_ADD_KEY_FLAG_HW_WRAPPED 0x00000001u
 struct fscrypt_key_specifier_local {
     __u32 type;
     __u32 __reserved;
@@ -79,7 +80,8 @@ struct fscrypt_add_key_arg_local {
     struct fscrypt_key_specifier_local key_spec;
     __u32 raw_size;
     __u32 key_id;
-    __u32 __reserved[8];
+    __u32 flags;
+    __u32 __reserved[7];
     __u8 raw[];
 };
 #define FS_IOC_ADD_ENCRYPTION_KEY_LOCAL _IOWR('f', 23, struct fscrypt_add_key_arg_local)
@@ -321,8 +323,9 @@ Exit retrieveKey(KeyMint& km, const std::string& dir, const std::vector<uint8_t>
 
 bool addFscryptKey(KeyMint& km, const std::vector<uint8_t>& rawOrWrapped, const char* what,
                    const char* ref) {
+    bool wrapped = (rawOrWrapped.size() != 64);
     std::vector<uint8_t> keyToInstall = rawOrWrapped;
-    if (rawOrWrapped.size() != 64) {
+    if (wrapped) {
         LINE("  %s key is %zuB (wrappedkey_v0), converting to ephemeral...", what,
              rawOrWrapped.size());
         if (km.exportEphemeral(rawOrWrapped, &keyToInstall) != OK) {
@@ -339,6 +342,7 @@ bool addFscryptKey(KeyMint& km, const std::vector<uint8_t>& rawOrWrapped, const 
     auto* arg = reinterpret_cast<fscrypt_add_key_arg_local*>(buf.data());
     arg->key_spec.type = KEY_SPEC_TYPE_IDENTIFIER;
     arg->raw_size = static_cast<__u32>(keyToInstall.size());
+    if (wrapped) arg->flags = FSCRYPT_ADD_KEY_FLAG_HW_WRAPPED;
     memcpy(arg->raw, keyToInstall.data(), keyToInstall.size());
     int rc = ioctl(dfd, FS_IOC_ADD_ENCRYPTION_KEY_LOCAL, arg);
     close(dfd);
