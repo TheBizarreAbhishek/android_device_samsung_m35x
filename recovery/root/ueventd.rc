@@ -91,6 +91,7 @@ subsystem dma_heap
 /dev/tzirs       0666 root system
 /dev/tziwshmem   0666 root system
 /dev/tziwsock    0666 root system
+/dev/k250a       0660 root system
 
 # CNSS
 /sys/class/devcoredump/devcd*    data    0660    wifi     system

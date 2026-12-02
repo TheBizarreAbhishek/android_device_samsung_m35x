@@ -57,6 +57,9 @@ if mount -o ro "/dev/block/mapper/vendor" "/tmp/vendor"; then
   # Gatekeeper TA
   cp -p "/tmp/vendor/tee/00000000-0000-0000-0000-474154454b45" \
     "/vendor/tee/00000000-0000-0000-0000-474154454b45";
+  # HWVault TA (Weaver / hermesd)
+  cp -p "/tmp/vendor/tee/00000000-0000-0000-0000-487641557457" \
+    "/vendor/tee/00000000-0000-0000-0000-487641557457";
 
   umount "/tmp/vendor";
 fi
