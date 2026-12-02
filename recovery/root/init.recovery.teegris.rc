@@ -21,6 +21,9 @@ on property:vendor.tzts_daemon=Ready
     start vendor.keymint-default
     start vendor.gatekeeper-1-0
 
+on property:init.svc.vendor.keymint-default=running
+    restart keystore2
+
 on property:twrp.decrypt.done=true
     stop tz_service
     stop tzts_service

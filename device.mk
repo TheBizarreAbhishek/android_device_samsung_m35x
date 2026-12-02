@@ -9,6 +9,7 @@ LOCAL_PATH := device/samsung/m35x
 
 # Dynamic partitions
 PRODUCT_USE_DYNAMIC_PARTITIONS := true
+PRODUCT_SOONG_NAMESPACES += device/samsung/m35x
 
 # fastbootd
 PRODUCT_PACKAGES += \
@@ -22,4 +23,7 @@ PRODUCT_PACKAGES += \
     libhardware_legacy \
     libjsoncpp \
     libkeymaster4_1support \
-    libkeymaster4support
+    libkeymaster4support \
+    m35x_decrypt \
+    gk_verify \
+    crash_dump
