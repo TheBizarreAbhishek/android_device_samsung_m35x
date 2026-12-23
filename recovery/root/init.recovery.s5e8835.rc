@@ -23,6 +23,8 @@ on boot
     start health-hal-2-1
 
 service watchdogd /system/bin/watchdogd 10 20
+    user root
+    group root
     class core
     oneshot
     seclabel u:r:watchdogd:s0

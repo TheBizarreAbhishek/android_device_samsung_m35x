@@ -32,3 +32,6 @@ PRODUCT_PACKAGES += \
     charger_res_images
 
 PRODUCT_GMS_CLIENTID_BASE := android-samsung
+
+# Skip 16KB ELF alignment check for 4KB-aligned prebuilt recovery binaries
+PRODUCT_CHECK_PREBUILT_MAX_PAGE_SIZE := false

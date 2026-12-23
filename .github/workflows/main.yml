@@ -117,15 +117,23 @@ jobs:
           set -eo pipefail
           cd "$OFOX_DIR"
           export ALLOW_MISSING_DEPENDENCIES=true
+          export BUILD_BROKEN_DUP_RULES=true
+          export BUILD_BROKEN_ELF_PREBUILT_PRODUCT_COPY_FILES=true
           export FOX_BUILD_DEVICE=m35x
           export OF_MAINTAINER="Abhishek Babu"
           export _JAVA_OPTIONS="-Xmx4g"
+          sed -i 's/return sandboxConfig\.working/return false/g' build/soong/ui/build/sandbox_linux.go || true
+          set +e
+          source device/samsung/m35x/vendorsetup.sh m35x
           source build/envsetup.sh
           lunch twrp_m35x-bp2a-eng
+          LUNCH_RC=$?
+          set -e
+          [ "$LUNCH_RC" -eq 0 ] || exit "$LUNCH_RC"
           if type mka >/dev/null 2>&1; then
-            mka recoveryimage
+            mka adbd recoveryimage
           else
-            m -j"$(nproc --all)" recoveryimage
+            m -j"$(nproc --all)" adbd recoveryimage
           fi
           df -h
 
@@ -137,7 +145,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/release"
           cp "$out/recovery.img" "$RUNNER_TEMP/release/ofox.img"
           tar -C "$out" -cf "$RUNNER_TEMP/release/ofox.tar" recovery.img
-          (cd "$RUNNER_TEMP/release" && sha256sum ofox.img ofox.tar > SHA256SUMS && cat SHA256SUMS)
+          cp "$out"/OrangeFox*.zip "$RUNNER_TEMP/release/" 2>/dev/null || true
+          (cd "$RUNNER_TEMP/release" && sha256sum * > SHA256SUMS && cat SHA256SUMS)
 
       - name: Set release notes
         shell: bash
@@ -164,6 +173,7 @@ jobs:
           files: |
             ${{ runner.temp }}/release/ofox.img
             ${{ runner.temp }}/release/ofox.tar
+            ${{ runner.temp }}/release/OrangeFox*.zip
             ${{ runner.temp }}/release/SHA256SUMS
           name: OrangeFox 16 Build for Samsung Galaxy M35 5G - SM-M356B (m35x) // ${{ env.BUILD_DATE }}
           tag_name: ofox-${{ github.run_id }}
