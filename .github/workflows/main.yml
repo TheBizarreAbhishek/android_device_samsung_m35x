@@ -1,126 +1,171 @@
-name: TWRP
+name: OrangeFox 16
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - 'android-12.1'
-
+      - 'fox_16.0'
     paths:
       - 'version.mk'
 
+concurrency:
+  group: orangefox-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
-    name: Build TWRP by ${{ github.actor }}
+    name: Build OrangeFox 16 by ${{ github.actor }}
     runs-on: ubuntu-22.04
+    timeout-minutes: 360
     if: github.event.repository.owner.id == github.event.sender.id
     permissions:
       contents: write
+    env:
+      FOX_MANIFEST_URL: https://gitlab.com/OrangeFox/Manifest.git
+      FOX_MANIFEST_BRANCH: fox_16.0
+      OFOX_DIR: /home/runner/orangefox
+
     steps:
-    - name: Check Out
-      uses: actions/checkout@v4
+      - name: Free runner disk space
+        shell: bash
+        run: |
+          df -h
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /usr/local/lib/android \
+            /opt/ghc \
+            /opt/hostedtoolcache/CodeQL \
+            /usr/local/.ghcup \
+            /usr/share/swift \
+            /usr/local/share/boost \
+            /usr/share/miniconda \
+            /usr/local/julia* \
+            /usr/local/share/powershell \
+            /usr/local/share/chromium \
+            /var/lib/docker || true
+          sudo apt-get clean || true
+          df -h
 
-    - name: Cleanup
-      uses: rokibhasansagar/slimhub_actions@main
+      - name: Check out device tree
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
 
-    - name: Set Swap Space
-      uses: pierotofy/set-swap-space@master
-      with:
-        swap-size-gb: 24
+      - name: Install build dependencies
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential ccache cpio curl flex g++-multilib \
+            gcc-multilib git gnupg gperf imagemagick lib32ncurses-dev \
+            lib32readline-dev lib32z1-dev libelf-dev liblz4-tool \
+            libncurses5-dev libncurses-dev libssl-dev libxml2-utils lz4 \
+            pngcrush python3 rsync schedtool squashfs-tools unzip xsltproc \
+            zip zlib1g-dev
+          sudo apt-get clean
 
-    - name: Setup ccache
-      uses: hendrikmuhs/ccache-action@v1.2
-      with:
-        max-size: "10G"
+      - name: Configure git & install repo
+        shell: bash
+        run: |
+          git config --global user.name "Abhishek Babu"
+          git config --global user.email "164913157+TheBizarreAbhishek@users.noreply.github.com"
+          git config --global color.ui false
+          sudo curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo \
+            -o /usr/local/bin/repo
+          sudo chmod 0755 /usr/local/bin/repo
 
-    - name: Prepare the environment
-      run: |
-        sudo apt update
-        sudo apt -y upgrade
-        sudo apt -y install gperf gcc-multilib gcc-10-multilib g++-multilib g++-10-multilib libc6-dev lib32ncurses5-dev x11proto-core-dev libx11-dev tree lib32z-dev libgl1-mesa-dev libxml2-utils xsltproc bc ccache lib32readline-dev lib32z1-dev liblz4-tool libncurses5-dev libsdl1.2-dev libwxgtk3.0-gtk3-dev libxml2 lzop pngcrush schedtool squashfs-tools imagemagick libbz2-dev lzma ncftp qemu-user-static libstdc++-10-dev libtinfo5 libgflags-dev
-        sudo add-apt-repository universe
-        sudo apt -y install libncurses5
+      - name: Sync OrangeFox source
+        shell: bash
+        run: |
+          mkdir -p "$OFOX_DIR"
+          cd "$OFOX_DIR"
+          repo init --depth=1 --no-repo-verify -u "$FOX_MANIFEST_URL" -b "$FOX_MANIFEST_BRANCH" </dev/null
+          repo sync -c --no-clone-bundle --no-tags --force-sync --optimized-fetch -j"$(nproc --all)"
+          df -h
 
-    - name: Install OpenJDK
-      uses: actions/setup-java@v4
-      with:
-        distribution: 'zulu'
-        java-version: '8'
+      - name: Install device tree
+        shell: bash
+        run: |
+          tree="$OFOX_DIR/device/samsung/m35x"
+          mkdir -p "$(dirname "$tree")"
+          rm -rf "$tree"
+          mkdir -p "$tree"
+          rsync -a --exclude .git --exclude .github "$GITHUB_WORKSPACE/" "$tree/"
+          chmod 755 "$tree/recovery/root/vendor/bin/extract_ta.sh" "$tree/recovery/root/system/bin/postrecoveryboot.sh"
+          echo "COMMIT_ID=$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "BUILD_DATE=$(date +%Y%m%d)" >> "$GITHUB_ENV"
 
-    - name: Install Git-Repo
-      run: |
-        mkdir ~/bin
-        curl https://storage.googleapis.com/git-repo-downloads/repo > ~/bin/repo
-        chmod a+x ~/bin/repo
-        sudo ln -sf ~/bin/repo /usr/bin/repo
+      - name: Configure 24G swap
+        shell: bash
+        run: |
+          SWAP_FILE="/swapfile"
+          FREE_ROOT_GB=$(df -BG / | awk 'NR==2 {gsub("G",""); print $4}')
+          if [ "${FREE_ROOT_GB:-0}" -lt 26 ]; then
+            SWAP_FILE="/mnt/swapfile"
+          fi
+          sudo fallocate -l 24G "$SWAP_FILE"
+          sudo chmod 600 "$SWAP_FILE"
+          sudo mkswap "$SWAP_FILE"
+          sudo swapon "$SWAP_FILE"
+          sudo sysctl -w vm.swappiness=60 2>/dev/null || true
+          free -h
+          df -h
 
-    - name: Initialize Repo
-      run: |
-        mkdir twrp
-        cd twrp
-        git config --global user.name "Abhishek Babu"
-        git config --global user.email "164913157+TheBizarreAbhishek@users.noreply.github.com"
-        repo init --depth=1 -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b twrp-12.1
-        repo sync -j$(nproc --all) --force-sync
+      - name: Build OrangeFox recovery.img
+        shell: bash
+        run: |
+          set -eo pipefail
+          cd "$OFOX_DIR"
+          export ALLOW_MISSING_DEPENDENCIES=true
+          export FOX_BUILD_DEVICE=m35x
+          export OF_MAINTAINER="Abhishek Babu"
+          export _JAVA_OPTIONS="-Xmx4g"
+          source build/envsetup.sh
+          lunch twrp_m35x-bp2a-eng
+          if type mka >/dev/null 2>&1; then
+            mka recoveryimage
+          else
+            m -j"$(nproc --all)" recoveryimage
+          fi
+          df -h
 
-    - name: Clone Device Tree
-      run: |
-        cd twrp
-        git clone https://github.com/${{ github.repository }}.git -b ${{ github.ref_name }} ./device/samsung/m35x
-        cd device/samsung/m35x
-        echo "COMMIT_ID=$(git rev-parse HEAD)" >> $GITHUB_ENV
-        echo "VERSION=$(cat version.mk | grep '^TW_DEVICE_VERSION' | awk '{print $3}')" >> $GITHUB_ENV
-        echo "COMMIT_ID2=$(git log --pretty=format:"%H" --grep="Unofficial build release" | sed -n '2p')" >> $GITHUB_ENV
+      - name: Package ofox.img and ofox.tar
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$OFOX_DIR/out/target/product/m35x"
+          mkdir -p "$RUNNER_TEMP/release"
+          cp "$out/recovery.img" "$RUNNER_TEMP/release/ofox.img"
+          tar -C "$out" -cf "$RUNNER_TEMP/release/ofox.tar" recovery.img
+          (cd "$RUNNER_TEMP/release" && sha256sum ofox.img ofox.tar > SHA256SUMS && cat SHA256SUMS)
 
-    - name: Building Image
-      run: |
-        echo "BUILD_DATE=$(date +%Y%m%d)" >> $GITHUB_ENV
-        cd twrp
-        export USE_CCACHE=1
-        export CCACHE_EXEC=/usr/bin/ccache
-        sed -i 's/return sandboxConfig\.working/return false/g' build/soong/ui/build/sandbox_linux.go
-        source build/envsetup.sh
-        export ALLOW_MISSING_DEPENDENCIES=true
-        lunch twrp_m35x-eng && make clean && mka recoveryimage
-        echo "Done building your recovery.img"
-        cd out/target/product/m35x
-        echo "Creating tar archive for ODIN flashing..."
-        tar -cvf recovery.tar recovery.img
-        echo "Done, download it and flash."
-        
+      - name: Set release notes
+        shell: bash
+        run: |
+          cat <<EOF > "$RUNNER_TEMP/changelog.txt"
+          ## OrangeFox 16 (Unofficial) for Samsung Galaxy M35 5G - SM-M356B (m35x)
+          _Note: Flash at your own risk._
 
-    - name: Set Body
-      run: |
-        echo -e \
-        "
-        ## Unofficial Build for Samsung Galaxy M35 5G - SM-M356B (M35x)
-        _Note: Flash at your own risk. This build were still in the process of testing._
-        ### Resources
-        * [TWRP Manifest](https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp/tree/twrp-12.1)
-        * [Device Tree](https://github.com/${{ github.repository }}/tree/${{ github.ref_name }})
-        
-        Build Device: m35x
-        Build Date: ${{ env.BUILD_DATE }}
-        Build Release: Unofficial Beta
-        Build Branch: 12.1 (v3.7.1)
-        Compatibility: Android 12+
-        Custom Version: ${{ env.VERSION }}
-        
-        ### What's new?
-        * To be edited...
-        * [Full Changelog](https://github.com/${{ github.repository }}/compare/${{ env.COMMIT_ID2 }}...${{ env.COMMIT_ID }})
+          ### Resources
+          * [OrangeFox Manifest (fox_16.0)](https://gitlab.com/OrangeFox/Manifest/-/tree/fox_16.0)
+          * [Device Tree (fox_16.0)](https://github.com/${{ github.repository }}/tree/${{ github.ref_name }})
 
-        ### Trigger Event
-        _This build were compiled by triggering branch ${{ github.ref_name }} of current tree, triggered by a push event in [version makefile](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/version.mk)._
-        * [Last Commit](https://github.com/${{ github.repository }}/commit/${{ env.COMMIT_ID }})
-        " > changelog.txt
+          * **Build Date:** ${{ env.BUILD_DATE }}
+          * **Branch:** fox_16.0 (Android 16 / Lineage 23.2 base)
+          * **Maintainer:** Abhishek Babu
+          * **Commit:** [\`${{ env.COMMIT_ID }}\`](https://github.com/${{ github.repository }}/commit/${{ env.COMMIT_ID }})
+          * **Odin Flashable:** \`ofox.tar\` (contains \`recovery.img\`)
+          * **Direct Image:** \`ofox.img\`
+          EOF
 
-    - name: Upload to Release
-      uses: softprops/action-gh-release@v2
-      with:
-        files: |
-          twrp/out/target/product/m35x/recovery.img
-          twrp/out/target/product/m35x/recovery.tar
-        name: TWRP Release Build for Samsung Galaxy M35 5G - SM-M356B (m35x) // ${{ env.BUILD_DATE }}
-        tag_name: ${{ github.run_id }}
-        body_path: changelog.txt
+      - name: Upload to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ${{ runner.temp }}/release/ofox.img
+            ${{ runner.temp }}/release/ofox.tar
+            ${{ runner.temp }}/release/SHA256SUMS
+          name: OrangeFox 16 Build for Samsung Galaxy M35 5G - SM-M356B (m35x) // ${{ env.BUILD_DATE }}
+          tag_name: ofox-${{ github.run_id }}
+          prerelease: true
+          body_path: ${{ runner.temp }}/changelog.txt
