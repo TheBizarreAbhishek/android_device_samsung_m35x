@@ -107,6 +107,10 @@ TW_INCLUDE_FBE_METADATA_DECRYPT := true
 TW_USE_FSCRYPT_POLICY := 2
 TW_SKIP_ADDITIONAL_FSTAB := true
 BOARD_USES_METADATA_PARTITION := true
+# Required on fox_16.0: recovery/libtar/fscryptpolicyget link libsysutils.so,
+# which is installed alongside logd/logcat. Also gives live keystore2/vold logcat.
+TWRP_INCLUDE_LOGCAT := true
+TARGET_USES_LOGD := true
 
 # Misc
 TW_INCLUDE_REPACKTOOLS := true

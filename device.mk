@@ -22,4 +22,5 @@ PRODUCT_PACKAGES += \
     libhardware_legacy \
     libjsoncpp \
     libkeymaster4_1support \
-    libkeymaster4support
+    libkeymaster4support \
+    libsysutils

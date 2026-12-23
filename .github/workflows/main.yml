@@ -144,6 +144,13 @@ jobs:
           set -euo pipefail
           out="$OFOX_DIR/out/target/product/m35x"
           mkdir -p "$RUNNER_TEMP/release"
+          # Verify critical ramdisk binaries do not miss libsysutils.so
+          if ! find "$out/recovery/root" -name "libsysutils.so" | grep -q .; then
+            echo "::error::libsysutils.so is MISSING from recovery/root! Device would hang on boot logo."
+            exit 1
+          fi
+          echo "Verified libsysutils.so present:"
+          find "$out/recovery/root" -name "libsysutils.so" -ls
           cp "$out/recovery.img" "$RUNNER_TEMP/release/ofox.img"
           tar -C "$out" -cf "$RUNNER_TEMP/release/ofox.tar" recovery.img
           cp "$out"/OrangeFox*.zip "$RUNNER_TEMP/release/" 2>/dev/null || true
