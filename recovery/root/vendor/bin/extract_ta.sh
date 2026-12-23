@@ -32,43 +32,36 @@ if [ -e "/dev/block/mapper/system" ] && mount -o ro "/dev/block/mapper/system" "
   [ -n "$SYS_PATCH" ] && /system/bin/resetprop ro.build.version.security_patch "$SYS_PATCH"
   umount "/tmp/system"
 fi
-rmdir "/tmp/system" 2>/dev/null
+rmdir "/tmp/system" 2>/dev/null || true
 
-mkdir -p "/tmp/vendor";
+mkdir -p "/tmp/vendor"
 if mount -o ro "/dev/block/mapper/vendor" "/tmp/vendor"; then
   VND_PATCH=$(grep -m1 '^ro.vendor.build.security_patch=' /tmp/vendor/build.prop 2>/dev/null | cut -d= -f2)
   [ -n "$VND_PATCH" ] && /system/bin/resetprop ro.vendor.build.security_patch "$VND_PATCH"
 
-  mkdir -m 755 "/vendor/tee";
-  mkdir -m 755 "/vendor/tee/driver";
+  mkdir -p "/vendor/tee/driver"
+  chmod 755 "/vendor/tee" "/vendor/tee/driver"
 
-  # Crypto Manager Driver
-  cp -p "/tmp/vendor/tee/driver/00000000-0000-0000-0000-53626f786476" \
-    "/vendor/tee/driver/00000000-0000-0000-0000-53626f786476";
-  # ICCC Driver
-  cp -p "/tmp/vendor/tee/driver/00000000-0000-0000-0000-494363447256" \
-    "/vendor/tee/driver/00000000-0000-0000-0000-494363447256";
-  # KeyMint TA
-  cp -p "/tmp/vendor/tee/00000000-0000-0000-0000-4b45594d5354" \
-    "/vendor/tee/00000000-0000-0000-0000-4b45594d5354";
-  # TZ_ICCC TA
-  cp -p "/tmp/vendor/tee/00000000-0000-0000-0000-0053545354ab" \
-    "/vendor/tee/00000000-0000-0000-0000-0053545354ab";
-  # Gatekeeper TA
-  cp -p "/tmp/vendor/tee/00000000-0000-0000-0000-474154454b45" \
-    "/vendor/tee/00000000-0000-0000-0000-474154454b45";
-  # HWVault TA (Weaver / hermesd)
-  cp -p "/tmp/vendor/tee/00000000-0000-0000-0000-487641557457" \
-    "/vendor/tee/00000000-0000-0000-0000-487641557457";
+  for ta in \
+    "driver/00000000-0000-0000-0000-53626f786476" \
+    "driver/00000000-0000-0000-0000-494363447256" \
+    "00000000-0000-0000-0000-4b45594d5354" \
+    "00000000-0000-0000-0000-0053545354ab" \
+    "00000000-0000-0000-0000-474154454b45" \
+    "00000000-0000-0000-0000-487641557457"; do
+    if [ -f "/tmp/vendor/tee/$ta" ]; then
+      cp -p "/tmp/vendor/tee/$ta" "/vendor/tee/$ta"
+    fi
+  done
 
-  umount "/tmp/vendor";
+  umount "/tmp/vendor"
 fi
 
-rm -r "/tmp/vendor";
+rmdir "/tmp/vendor" 2>/dev/null || rm -rf "/tmp/vendor"
 
 # Ensure stock /vendor is not hiding ramdisk /vendor/lib64 & /vendor/tee
-umount -l /vendor 2>/dev/null
+umount -l /vendor 2>/dev/null || true
 
-setprop "crypto.ready" "1";
+setprop "crypto.ready" "1"
 
-exit 0;
+exit 0
