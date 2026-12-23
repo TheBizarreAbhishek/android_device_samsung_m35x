@@ -98,11 +98,12 @@ jobs:
       - name: Configure 24G swap
         shell: bash
         run: |
-          SWAP_FILE="/swapfile"
+          SWAP_FILE="/ofox_swapfile"
           FREE_ROOT_GB=$(df -BG / | awk 'NR==2 {gsub("G",""); print $4}')
           if [ "${FREE_ROOT_GB:-0}" -lt 26 ]; then
-            SWAP_FILE="/mnt/swapfile"
+            SWAP_FILE="/mnt/ofox_swapfile"
           fi
+          sudo rm -f "$SWAP_FILE"
           sudo fallocate -l 24G "$SWAP_FILE"
           sudo chmod 600 "$SWAP_FILE"
           sudo mkswap "$SWAP_FILE"
