@@ -8,8 +8,14 @@ on fs
     mkdir /data/vendor 0775 system system
     mkdir /data/vendor/gatekeeper 0700 system system
     mkdir /data/vendor/keymaster 0775 system system
+    chmod 644 /linkerconfig/ld.config.txt
+    copy /system/etc/ld.config.m35x.txt /linkerconfig/ld.config.txt
+    chmod 444 /linkerconfig/ld.config.txt
 
 on property:crypto.ready=1
+    chmod 644 /linkerconfig/ld.config.txt
+    copy /system/etc/ld.config.m35x.txt /linkerconfig/ld.config.txt
+    chmod 444 /linkerconfig/ld.config.txt
     start tz_service
 
 on property:vendor.tzdaemon=Ready
