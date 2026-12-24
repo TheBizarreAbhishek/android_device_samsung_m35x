@@ -1,4 +1,4 @@
-name: TWRP 16
+name: Build Recovery
 
 on:
   workflow_dispatch:
