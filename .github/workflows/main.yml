@@ -50,6 +50,11 @@ jobs:
           sudo apt-get clean || true
           df -h
 
+      - name: Setup ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          max-size: "8G"
+
       - name: Check out device tree
         uses: actions/checkout@v4
         with:
@@ -103,18 +108,10 @@ jobs:
           echo "COMMIT_ID=$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" >> "$GITHUB_ENV"
           echo "BUILD_DATE=$(date +%Y%m%d)" >> "$GITHUB_ENV"
 
-      - name: Configure 12G swap
-        shell: bash
-        run: |
-          SWAP_FILE="/ofox_swapfile"
-          sudo rm -f "$SWAP_FILE"
-          sudo fallocate -l 12G "$SWAP_FILE"
-          sudo chmod 600 "$SWAP_FILE"
-          sudo mkswap "$SWAP_FILE"
-          sudo swapon "$SWAP_FILE"
-          sudo sysctl -w vm.swappiness=60 2>/dev/null || true
-          free -h
-          df -h
+      - name: Configure swap (replace existing with 12G)
+        uses: pierotofy/set-swap-space@master
+        with:
+          swap-size-gb: 12
 
       - name: Build OrangeFox recovery.img
         shell: bash
@@ -124,6 +121,8 @@ jobs:
           export ALLOW_MISSING_DEPENDENCIES=true
           export BUILD_BROKEN_DUP_RULES=true
           export BUILD_BROKEN_ELF_PREBUILT_PRODUCT_COPY_FILES=true
+          export USE_CCACHE=1
+          export CCACHE_EXEC=/usr/bin/ccache
           export FOX_BUILD_DEVICE=m35x
           export OF_MAINTAINER="Abhishek Babu"
           export _JAVA_OPTIONS="-Xmx4g"
