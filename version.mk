@@ -1,2 +1,2 @@
 TW_DEVICE_VERSION := Abhishek Babu
-# branch: twrp-16.0
+# branch: yarp-16.0

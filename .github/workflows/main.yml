@@ -4,17 +4,17 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - 'twrp-16.0'
+      - 'yarp-16.0'
     paths:
       - 'version.mk'
 
 concurrency:
-  group: twrp-${{ github.repository }}-${{ github.ref }}
+  group: yarp-${{ github.repository }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
-    name: Build TWRP 16 by ${{ github.actor }}
+    name: Build YARP 16 by ${{ github.actor }}
     runs-on: ubuntu-22.04
     timeout-minutes: 360
     if: github.event.repository.owner.id == github.event.sender.id
@@ -53,7 +53,7 @@ jobs:
       - name: Setup ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
-          key: twrp-16
+          key: yarp-16
           max-size: "8G"
 
       - name: Check out device tree
@@ -84,7 +84,7 @@ jobs:
             -o /usr/local/bin/repo
           sudo chmod 0755 /usr/local/bin/repo
 
-      - name: Sync TWRP 16 source
+      - name: Sync YARP 16 source
         shell: bash
         run: |
           mkdir -p "$TWRP_DIR"
@@ -96,6 +96,10 @@ jobs:
           rm -rf "$TWRP_DIR/.repo"
           echo "=== Disk after removing .repo ==="
           df -h
+          echo "=== Patch keystore2.rc (remove critical window=0 to prevent Download Mode reboot) ==="
+          sed -i '/critical window=0/d; /Reboot to bootloader if Keystore/d' "$TWRP_DIR/bootable/recovery/etc/init/keystore2.rc"
+          ! grep -q 'critical window=0' "$TWRP_DIR/bootable/recovery/etc/init/keystore2.rc"
+          cat "$TWRP_DIR/bootable/recovery/etc/init/keystore2.rc"
 
       - name: Install device tree
         shell: bash
@@ -114,7 +118,7 @@ jobs:
         with:
           swap-size-gb: 12
 
-      - name: Build TWRP recovery.img
+      - name: Build YARP recovery.img
         shell: bash
         run: |
           set -eo pipefail
@@ -142,7 +146,7 @@ jobs:
           fi
           df -h
 
-      - name: Package twrp.img and twrp.tar
+      - name: Package yarp.img and yarp.tar
         shell: bash
         run: |
           set -euo pipefail
@@ -162,37 +166,38 @@ jobs:
           grep -q "ld.config.m35x.txt" "$out/recovery/root/init.recovery.teegris.rc" || { echo "::error::init.recovery.teegris.rc missing ld.config.m35x.txt copy!"; exit 1; }
           grep -q "android.hidl.manager" "$out/recovery/root/system/etc/vintf/manifest.xml" || { echo "::error::system/etc/vintf/manifest.xml missing android.hidl.manager@1.2!"; exit 1; }
           test -f "$out/recovery/root/system/etc/task_profiles.json" || { echo "::error::task_profiles.json missing!"; exit 1; }
-          cp "$out/recovery.img" "$RUNNER_TEMP/release/twrp.img"
-          tar -C "$out" -cf "$RUNNER_TEMP/release/twrp.tar" recovery.img
+          ! grep -q "critical window=0" "$out/recovery/root/system/etc/init/keystore2.rc" || { echo "::error::keystore2.rc still has critical window=0 (triggers Download Mode reboot)!"; exit 1; }
+          cp "$out/recovery.img" "$RUNNER_TEMP/release/yarp.img"
+          tar -C "$out" -cf "$RUNNER_TEMP/release/yarp.tar" recovery.img
           (cd "$RUNNER_TEMP/release" && sha256sum * > SHA256SUMS && cat SHA256SUMS)
 
       - name: Set release notes
         shell: bash
         run: |
           cat <<EOF > "$RUNNER_TEMP/changelog.txt"
-          ## TWRP 16 (Unofficial) for Samsung Galaxy M35 5G - SM-M356B (m35x)
+          ## YARP 16 (LVGL GUI2, Unofficial) for Samsung Galaxy M35 5G - SM-M356B (m35x)
           _Note: Flash at your own risk._
 
           ### Resources
-          * [TWRP-Test Manifest (twrp-16.0)](https://github.com/TWRP-Test/platform_manifest_twrp_aosp/tree/twrp-16.0)
-          * [Device Tree (twrp-16.0)](https://github.com/${{ github.repository }}/tree/${{ github.ref_name }})
+          * [YARP / TWRP-Test Manifest (twrp-16.0)](https://github.com/TWRP-Test/platform_manifest_twrp_aosp/tree/twrp-16.0)
+          * [Device Tree (yarp-16.0)](https://github.com/${{ github.repository }}/tree/${{ github.ref_name }})
 
           * **Build Date:** ${{ env.BUILD_DATE }}
-          * **Branch:** twrp-16.0 (Android 16 / API 36 base)
+          * **Branch:** yarp-16.0 (YARP / LVGL gui2 on Android 16 / API 36 base)
           * **Maintainer:** Abhishek Babu
           * **Commit:** [\`${{ env.COMMIT_ID }}\`](https://github.com/${{ github.repository }}/commit/${{ env.COMMIT_ID }})
-          * **Odin Flashable:** \`twrp.tar\` (contains \`recovery.img\`)
-          * **Direct Image:** \`twrp.img\`
+          * **Odin Flashable:** \`yarp.tar\` (contains \`recovery.img\`)
+          * **Direct Image:** \`yarp.img\`
           EOF
 
       - name: Upload to Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            ${{ runner.temp }}/release/twrp.img
-            ${{ runner.temp }}/release/twrp.tar
+            ${{ runner.temp }}/release/yarp.img
+            ${{ runner.temp }}/release/yarp.tar
             ${{ runner.temp }}/release/SHA256SUMS
-          name: TWRP 16 Build for Samsung Galaxy M35 5G - SM-M356B (m35x) // ${{ env.BUILD_DATE }}
-          tag_name: twrp-16-${{ github.run_id }}
+          name: YARP 16 Build for Samsung Galaxy M35 5G - SM-M356B (m35x) // ${{ env.BUILD_DATE }}
+          tag_name: yarp-16-${{ github.run_id }}
           prerelease: true
           body_path: ${{ runner.temp }}/changelog.txt
