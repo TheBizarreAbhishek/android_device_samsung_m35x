@@ -170,14 +170,17 @@ jobs:
           \t}
           \tGottenConfig = false;
           }"""
+          src = src[:m.start()] + new_ctor + src[m.end():]
           if "#include <unistd.h>" not in src:
               src = src.replace("#include <iostream>", "#include <iostream>\n#include <unistd.h>", 1)
-          src = src[:m.start()] + new_ctor + src[m.end():]
           with open(p, "w") as f:
               f.write(src)
           print("=== Patched Weaver::Weaver() ===")
-          print(new_ctor)
+          print("\n".join(src.splitlines()[45:90]))
           PY
+          ccache --set-config=base_dir="$OFOX_DIR" || true
+          ccache --set-config=hash_dir=false || true
+          ccache --set-config=sloppiness=file_macro,time_macros,include_file_mtime,include_file_ctime || true
           set +e
           source device/samsung/m35x/vendorsetup.sh m35x
           source build/envsetup.sh
