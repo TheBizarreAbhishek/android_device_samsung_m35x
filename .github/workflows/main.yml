@@ -135,9 +135,9 @@ jobs:
           set -e
           [ "$LUNCH_RC" -eq 0 ] || exit "$LUNCH_RC"
           if type mka >/dev/null 2>&1; then
-            mka adbd recoveryimage
+            mka adbd recoveryimage || { python3 -c "import json; json.load(open('out/soong/soong.twrp_m35x.extra.variables'))" 2>&1 || nl -ba out/soong/soong.twrp_m35x.extra.variables; exit 1; }
           else
-            m -j"$(nproc --all)" adbd recoveryimage
+            m -j"$(nproc --all)" adbd recoveryimage || { python3 -c "import json; json.load(open('out/soong/soong.twrp_m35x.extra.variables'))" 2>&1 || nl -ba out/soong/soong.twrp_m35x.extra.variables; exit 1; }
           fi
           df -h
 
