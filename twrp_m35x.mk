@@ -35,3 +35,6 @@ PRODUCT_GMS_CLIENTID_BASE := android-samsung
 
 # Skip 16KB ELF alignment check for 4KB-aligned prebuilt recovery binaries
 PRODUCT_CHECK_PREBUILT_MAX_PAGE_SIZE := false
+
+# SM-M356B is non-A/B (prevents A/B logical partition lookup errors on /system_root)
+AB_OTA_UPDATER := false

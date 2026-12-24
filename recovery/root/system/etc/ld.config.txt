@@ -1,0 +1,28 @@
+dir.recovery = /system/bin
+dir.vendor = /vendor/bin
+
+[recovery]
+namespace.default.isolated = false
+namespace.default.search.paths = /system/${LIB}
+namespace.default.asan.search.paths = /data/asan/system/${LIB}
+namespace.default.asan.search.paths += /system/${LIB}
+namespace.default.hwasan.search.paths = /system/${LIB}/hwasan
+namespace.default.hwasan.search.paths += /system/${LIB}
+
+[vendor]
+additional.namespaces = system
+namespace.default.isolated = true
+namespace.default.visible = true
+namespace.default.search.paths = /vendor/${LIB}
+namespace.default.search.paths += /vendor/${LIB}/vndk-v33
+namespace.default.permitted.paths = /vendor/${LIB}
+namespace.default.permitted.paths += /vendor/${LIB}/vndk-v33
+namespace.default.links = system
+namespace.default.link.system.shared_libs = libc.so:libm.so:libdl.so:liblog.so:libbinder_ndk.so:libvndksupport.so:libcgrouprc.so
+
+namespace.system.isolated = true
+namespace.system.visible = true
+namespace.system.search.paths = /system/${LIB}
+namespace.system.permitted.paths = /system/${LIB}
+namespace.system.links = default
+namespace.system.link.default.shared_libs = libc.so:libm.so:libdl.so

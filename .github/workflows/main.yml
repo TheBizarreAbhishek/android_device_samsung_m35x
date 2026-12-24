@@ -156,6 +156,10 @@ jobs:
           find "$out/recovery/root" -name "libsysutils.so" -ls
           test -f "$out/recovery/root/vendor/lib64/vndk-v33/libbase.so" || { echo "::error::vndk-v33/libbase.so missing!"; exit 1; }
           test -f "$out/recovery/root/vendor/lib64/vndk-v33/libcrypto.so" || { echo "::error::vndk-v33/libcrypto.so missing!"; exit 1; }
+          test -f "$out/recovery/root/vendor/lib64/vndk-v33/libbinder.so" || { echo "::error::vndk-v33/libbinder.so missing!"; exit 1; }
+          test ! -f "$out/recovery/root/vendor/lib64/vndk-v33/libbinder_ndk.so" || { echo "::error::vndk-v33/libbinder_ndk.so must NOT be present (breaks SYST binder)!"; exit 1; }
+          grep -q "dir.vendor = /vendor/bin" "$out/recovery/root/system/etc/ld.config.txt" || { echo "::error::ld.config.txt missing [vendor] namespace config!"; exit 1; }
+          grep -q "android.hidl.manager" "$out/recovery/root/system/etc/vintf/manifest.xml" || { echo "::error::system/etc/vintf/manifest.xml missing android.hidl.manager@1.2!"; exit 1; }
           test -f "$out/recovery/root/system/etc/task_profiles.json" || { echo "::error::task_profiles.json missing!"; exit 1; }
           cp "$out/recovery.img" "$RUNNER_TEMP/release/ofox.img"
           tar -C "$out" -cf "$RUNNER_TEMP/release/ofox.tar" recovery.img
