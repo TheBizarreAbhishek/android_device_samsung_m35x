@@ -152,29 +152,17 @@ jobs:
               print(f"ERROR: Unexpected Weaver1.cpp structure in {p}")
               sys.exit(1)
           new_ctor = """Weaver::Weaver() {
-          \tconst std::string instance = std::string(::aidl::android::hardware::weaver::IWeaver::descriptor) + "/default";
-          \tif (AServiceManager_isDeclared(instance.c_str())) {
-          \t\tfor (int i = 0; i < 300; i++) {
-          \t\t\tndk::SpAIBinder binder(AServiceManager_checkService(instance.c_str()));
-          \t\t\tif (binder.get() != nullptr) {
-          \t\t\t\tmAidlDevice = ::aidl::android::hardware::weaver::IWeaver::fromBinder(binder);
-          \t\t\t\tbreak;
-          \t\t\t}
-          \t\t\tusleep(100000);
-          \t\t}
-          \t}
-          \tif (mAidlDevice == nullptr) {
-          \t\tfor (int i = 0; i < 300; i++) {
-          \t\t\tmDevice = ::android::hardware::weaver::V1_0::IWeaver::tryGetService();
-          \t\t\tif (mDevice != nullptr) break;
-          \t\t\tusleep(100000);
-          \t\t}
-          \t}
-          \tGottenConfig = false;
+              const std::string instance = std::string(::aidl::android::hardware::weaver::IWeaver::descriptor) + "/default";
+              if (AServiceManager_isDeclared(instance.c_str())) {
+                  AIBinder* binder = AServiceManager_waitForService(instance.c_str());
+                  mAidlDevice = ::aidl::android::hardware::weaver::IWeaver::fromBinder(ndk::SpAIBinder(binder));
+              }
+              if (mAidlDevice == nullptr) {
+                  mDevice = ::android::hardware::weaver::V1_0::IWeaver::getService();
+              }
+              GottenConfig = false;
           }"""
           src = src[:m.start()] + new_ctor + src[m.end():]
-          if "#include <unistd.h>" not in src:
-              src = src.replace("#include <iostream>", "#include <iostream>\n#include <unistd.h>", 1)
           with open(p, "w") as f:
               f.write(src)
           print("=== Patched Weaver::Weaver() ===")
