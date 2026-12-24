@@ -64,7 +64,7 @@ service tzts_service /vendor/bin/tzts_daemon
     disabled
     seclabel u:r:recovery:s0
 
-service vendor.keymint-default /vendor/bin/hw/android.hardware.security.keymint-service
+service vendor.keymint-default /system/bin/env -i /vendor/bin/hw/android.hardware.security.keymint-service
     user root
     group root system drmrpc
     disabled

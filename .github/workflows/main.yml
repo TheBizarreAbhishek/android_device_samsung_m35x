@@ -127,6 +127,57 @@ jobs:
           export OF_MAINTAINER="Abhishek Babu"
           export _JAVA_OPTIONS="-Xmx4g"
           sed -i 's/return sandboxConfig\.working/return false/g' build/soong/ui/build/sandbox_linux.go || true
+          # Patch system/vold/Weaver1.cpp so HIDL weaver@1.0 devices (Samsung hermesd)
+          # do not hang forever on AServiceManager_waitForService for AIDL IWeaver.
+          python3 - <<'PY'
+          import os, re, sys
+          p = "system/vold/Weaver1.cpp"
+          if not os.path.isfile(p):
+              print(f"WARN: {p} not found, skipping Weaver patch")
+              sys.exit(0)
+          with open(p, "r") as f:
+              src = f.read()
+          if "AServiceManager_isDeclared" in src:
+              print(f"OK: {p} already checks AServiceManager_isDeclared")
+              sys.exit(0)
+          m = re.search(r"Weaver::Weaver\(\)\s*\{.*?\n\}", src, re.S)
+          if not m:
+              print(f"ERROR: Could not find Weaver::Weaver() in {p}")
+              sys.exit(1)
+          print("=== Original Weaver::Weaver() ===")
+          print(m.group(0))
+          if "AServiceManager_waitForService" not in m.group(0) or "mDevice" not in src:
+              print(f"ERROR: Unexpected Weaver1.cpp structure in {p}")
+              sys.exit(1)
+          new_ctor = """Weaver::Weaver() {
+          \tconst std::string instance = std::string(::aidl::android::hardware::weaver::IWeaver::descriptor) + "/default";
+          \tif (AServiceManager_isDeclared(instance.c_str())) {
+          \t\tfor (int i = 0; i < 300; i++) {
+          \t\t\tndk::SpAIBinder binder(AServiceManager_checkService(instance.c_str()));
+          \t\t\tif (binder.get() != nullptr) {
+          \t\t\t\tmAidlDevice = ::aidl::android::hardware::weaver::IWeaver::fromBinder(binder);
+          \t\t\t\tbreak;
+          \t\t\t}
+          \t\t\tusleep(100000);
+          \t\t}
+          \t}
+          \tif (mAidlDevice == nullptr) {
+          \t\tfor (int i = 0; i < 300; i++) {
+          \t\t\tmDevice = ::android::hardware::weaver::V1_0::IWeaver::tryGetService();
+          \t\t\tif (mDevice != nullptr) break;
+          \t\t\tusleep(100000);
+          \t\t}
+          \t}
+          \tGottenConfig = false;
+          }"""
+          if "#include <unistd.h>" not in src:
+              src = src.replace("#include <iostream>", "#include <iostream>\n#include <unistd.h>", 1)
+          src = src[:m.start()] + new_ctor + src[m.end():]
+          with open(p, "w") as f:
+              f.write(src)
+          print("=== Patched Weaver::Weaver() ===")
+          print(new_ctor)
+          PY
           set +e
           source device/samsung/m35x/vendorsetup.sh m35x
           source build/envsetup.sh
