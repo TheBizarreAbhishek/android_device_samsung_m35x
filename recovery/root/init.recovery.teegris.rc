@@ -36,15 +36,9 @@ on property:init.svc.vendor.keymint-default=running
 on property:ro.crypto.metadata.enabled=true
     restart hermesd
 
-on property:twrp.decrypt.done=true
-    stop tz_service
-    stop tzts_service
-    stop vendor.keymint-default
-    stop vendor.gatekeeper-1-0
-    stop hermesd
-    exec - root root -- /system/bin/umount -l /vendor
-
-on property:twrp.user.0.decrypt=1
+# Wait until ALL users (including User 150 / Secure Folder) are decrypted
+# before stopping TEE/KeyMint/GateKeeper/Weaver and unmounting /vendor.
+on property:twrp.all.users.decrypted=true
     stop tz_service
     stop tzts_service
     stop vendor.keymint-default
