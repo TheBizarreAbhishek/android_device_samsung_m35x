@@ -24,6 +24,7 @@ if [ "${1:-}" = "$FDEVICE" ] || [ "${FOX_BUILD_DEVICE:-}" = "$FDEVICE" ]; then
   export FOX_BUILD_TYPE="Unofficial"
   export FOX_VANILLA_BUILD=1
   export OF_MAINTAINER="Abhishek Babu"
+  export OF_MAINTAINER_AVATAR="device/samsung/m35x/maintainer.png"
   export FOX_TARGET_DEVICES="m35x"
   export FOX_AB_DEVICE=0
   export FOX_VIRTUAL_AB_DEVICE=0
