@@ -93,7 +93,7 @@ jobs:
           repo init --depth=1 --no-repo-verify -u "$TWRP_MANIFEST_URL" -b "$TWRP_MANIFEST_BRANCH" </dev/null
           repo sync -c --no-clone-bundle --no-tags --force-sync --optimized-fetch -j"$(nproc --all)"
           echo "=== Pin bootable/recovery to classic TWRP 16 (pre-GUI2/YARP) ==="
-          git -C "$TWRP_DIR/bootable/recovery" fetch --depth=1 origin "$TWRP_CLASSIC_RECOVERY_SHA"
+          git -C "$TWRP_DIR/bootable/recovery" fetch --depth=1 https://github.com/TWRP-Test/android_bootable_recovery.git "$TWRP_CLASSIC_RECOVERY_SHA"
           git -C "$TWRP_DIR/bootable/recovery" checkout --detach FETCH_HEAD
           rm -rf "$TWRP_DIR/external/lvgl"
           test -d "$TWRP_DIR/bootable/recovery/gui" || { echo "::error::Classic gui/ missing!"; exit 1; }
