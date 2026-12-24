@@ -5,8 +5,11 @@ on fs
     mount ext4 /dev/block/by-name/sec_efs /efs nosuid nodev noatime noauto_da_alloc,discard,journal_checksum,data=ordered,errors=panic
     mkdir /dev/socket/iwt 0770 system system
     mkdir /dev/socket/iwt/ca 0770 system system
+    mkdir /data/vendor 0775 system system
+    mkdir /data/vendor/gatekeeper 0700 system system
+    mkdir /data/vendor/keymaster 0775 system system
 
-on property:hwservicemanager.ready=true && property:crypto.ready=1
+on property:crypto.ready=1
     start tz_service
 
 on property:vendor.tzdaemon=Ready
@@ -15,6 +18,8 @@ on property:vendor.tzdaemon=Ready
     start tzts_service
 
 on property:vendor.tzts_daemon=Ready
+    mkdir /data/vendor/gatekeeper 0700 system system
+    mkdir /data/vendor/keymaster 0775 system system
     start vendor.keymint-default
     start vendor.gatekeeper-1-0
     start hermesd
@@ -44,21 +49,21 @@ on property:twrp.user.0.decrypt=1
 service tz_service /vendor/bin/tzdaemon
     user root
     group root system readproc
-    setenv LD_LIBRARY_PATH /vendor/lib64:/vendor/lib:/system/lib64:/system/lib:/sbin
+    setenv LD_LIBRARY_PATH /vendor/lib64/vndk-v33:/vendor/lib64:/vendor/lib:/system/lib64:/system/lib:/sbin
     disabled
     seclabel u:r:recovery:s0
 
 service tzts_service /vendor/bin/tzts_daemon
     user root
     group root system
-    setenv LD_LIBRARY_PATH /vendor/lib64:/vendor/lib:/system/lib64:/system/lib:/sbin
+    setenv LD_LIBRARY_PATH /vendor/lib64/vndk-v33:/vendor/lib64:/vendor/lib:/system/lib64:/system/lib:/sbin
     disabled
     seclabel u:r:recovery:s0
 
 service vendor.keymint-default /vendor/bin/hw/android.hardware.security.keymint-service
     user root
     group root system drmrpc
-    setenv LD_LIBRARY_PATH /vendor/lib64:/vendor/lib:/system/lib64:/system/lib:/sbin
+    setenv LD_LIBRARY_PATH /vendor/lib64/vndk-v33:/vendor/lib64:/vendor/lib:/system/lib64:/system/lib:/sbin
     disabled
     seclabel u:r:recovery:s0
 
@@ -66,7 +71,7 @@ service vendor.gatekeeper-1-0 /vendor/bin/hw/android.hardware.gatekeeper@1.0-ser
     interface android.hardware.gatekeeper@1.0::IGatekeeper default
     user root
     group root system 5678
-    setenv LD_LIBRARY_PATH /vendor/lib64:/vendor/lib:/system/lib64:/system/lib:/sbin
+    setenv LD_LIBRARY_PATH /vendor/lib64/vndk-v33:/vendor/lib64:/vendor/lib:/system/lib64:/system/lib:/sbin
     disabled
     seclabel u:r:recovery:s0
 
@@ -75,6 +80,6 @@ service hermesd /vendor/bin/hermesd /data/vendor/gatekeeper
     user root
     group root system 5678
     socket hermes_secnvm stream 660 root system
-    setenv LD_LIBRARY_PATH /vendor/lib64:/vendor/lib:/system/lib64:/system/lib:/sbin
+    setenv LD_LIBRARY_PATH /vendor/lib64/vndk-v33:/vendor/lib64:/vendor/lib:/system/lib64:/system/lib:/sbin
     disabled
     seclabel u:r:recovery:s0
