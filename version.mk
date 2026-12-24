@@ -1,2 +1,2 @@
 TW_DEVICE_VERSION := Abhishek Babu
-# branch: fox_16.0
+# branch: twrp-16.0

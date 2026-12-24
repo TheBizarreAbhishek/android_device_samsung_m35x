@@ -1,29 +1,29 @@
-name: OrangeFox 16
+name: TWRP 16
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - 'fox_16.0'
+      - 'twrp-16.0'
     paths:
       - 'version.mk'
 
 concurrency:
-  group: orangefox-${{ github.repository }}-${{ github.ref }}
+  group: twrp-${{ github.repository }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
-    name: Build OrangeFox 16 by ${{ github.actor }}
+    name: Build TWRP 16 by ${{ github.actor }}
     runs-on: ubuntu-22.04
     timeout-minutes: 360
     if: github.event.repository.owner.id == github.event.sender.id
     permissions:
       contents: write
     env:
-      FOX_MANIFEST_URL: https://gitlab.com/OrangeFox/Manifest.git
-      FOX_MANIFEST_BRANCH: fox_16.0
-      OFOX_DIR: /home/runner/orangefox
+      TWRP_MANIFEST_URL: https://github.com/TWRP-Test/platform_manifest_twrp_aosp.git
+      TWRP_MANIFEST_BRANCH: twrp-16.0
+      TWRP_DIR: /home/runner/twrp
 
     steps:
       - name: Free runner disk space
@@ -53,6 +53,7 @@ jobs:
       - name: Setup ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
+          key: twrp-16
           max-size: "8G"
 
       - name: Check out device tree
@@ -83,23 +84,23 @@ jobs:
             -o /usr/local/bin/repo
           sudo chmod 0755 /usr/local/bin/repo
 
-      - name: Sync OrangeFox source
+      - name: Sync TWRP 16 source
         shell: bash
         run: |
-          mkdir -p "$OFOX_DIR"
-          cd "$OFOX_DIR"
-          repo init --depth=1 --no-repo-verify -u "$FOX_MANIFEST_URL" -b "$FOX_MANIFEST_BRANCH" </dev/null
+          mkdir -p "$TWRP_DIR"
+          cd "$TWRP_DIR"
+          repo init --depth=1 --no-repo-verify -u "$TWRP_MANIFEST_URL" -b "$TWRP_MANIFEST_BRANCH" </dev/null
           repo sync -c --no-clone-bundle --no-tags --force-sync --optimized-fetch -j"$(nproc --all)"
           echo "=== Disk before removing .repo ==="
           df -h
-          rm -rf "$OFOX_DIR/.repo"
+          rm -rf "$TWRP_DIR/.repo"
           echo "=== Disk after removing .repo ==="
           df -h
 
       - name: Install device tree
         shell: bash
         run: |
-          tree="$OFOX_DIR/device/samsung/m35x"
+          tree="$TWRP_DIR/device/samsung/m35x"
           mkdir -p "$(dirname "$tree")"
           rm -rf "$tree"
           mkdir -p "$tree"
@@ -113,76 +114,22 @@ jobs:
         with:
           swap-size-gb: 12
 
-      - name: Build OrangeFox recovery.img
+      - name: Build TWRP recovery.img
         shell: bash
         run: |
           set -eo pipefail
-          cd "$OFOX_DIR"
+          cd "$TWRP_DIR"
           export ALLOW_MISSING_DEPENDENCIES=true
           export BUILD_BROKEN_DUP_RULES=true
           export BUILD_BROKEN_ELF_PREBUILT_PRODUCT_COPY_FILES=true
           export USE_CCACHE=1
           export CCACHE_EXEC=/usr/bin/ccache
-          export FOX_BUILD_DEVICE=m35x
-          export OF_MAINTAINER="Abhishek Babu"
           export _JAVA_OPTIONS="-Xmx4g"
-          sed -i 's/return sandboxConfig\.working/return false/g' build/soong/ui/build/sandbox_linux.go || true
-          # Patch system/vold/Weaver1.cpp so HIDL weaver@1.0 devices (Samsung hermesd)
-          # do not hang forever on AServiceManager_waitForService for AIDL IWeaver.
-          python3 - <<'PY'
-          import os, re, sys
-          p = "system/vold/Weaver1.cpp"
-          if not os.path.isfile(p):
-              print(f"WARN: {p} not found, skipping Weaver patch")
-              sys.exit(0)
-          with open(p, "r") as f:
-              src = f.read()
-          if "AServiceManager_isDeclared" in src:
-              print(f"OK: {p} already checks AServiceManager_isDeclared")
-              sys.exit(0)
-          m = re.search(r"Weaver::Weaver\(\)\s*\{.*?\n\}", src, re.S)
-          if not m:
-              print(f"ERROR: Could not find Weaver::Weaver() in {p}")
-              sys.exit(1)
-          print("=== Original Weaver::Weaver() ===")
-          print(m.group(0))
-          if "AServiceManager_waitForService" not in m.group(0) or "mDevice" not in src:
-              print(f"ERROR: Unexpected Weaver1.cpp structure in {p}")
-              sys.exit(1)
-          new_ctor = """Weaver::Weaver() {
-          \tconst std::string instance = std::string(::aidl::android::hardware::weaver::IWeaver::descriptor) + "/default";
-          \tif (AServiceManager_isDeclared(instance.c_str())) {
-          \t\tfor (int i = 0; i < 300; i++) {
-          \t\t\tndk::SpAIBinder binder(AServiceManager_checkService(instance.c_str()));
-          \t\t\tif (binder.get() != nullptr) {
-          \t\t\t\tmAidlDevice = ::aidl::android::hardware::weaver::IWeaver::fromBinder(binder);
-          \t\t\t\tbreak;
-          \t\t\t}
-          \t\t\tusleep(100000);
-          \t\t}
-          \t}
-          \tif (mAidlDevice == nullptr) {
-          \t\tfor (int i = 0; i < 300; i++) {
-          \t\t\tmDevice = ::android::hardware::weaver::V1_0::IWeaver::tryGetService();
-          \t\t\tif (mDevice != nullptr) break;
-          \t\t\tusleep(100000);
-          \t\t}
-          \t}
-          \tGottenConfig = false;
-          }"""
-          src = src[:m.start()] + new_ctor + src[m.end():]
-          if "#include <unistd.h>" not in src:
-              src = src.replace("#include <iostream>", "#include <iostream>\n#include <unistd.h>", 1)
-          with open(p, "w") as f:
-              f.write(src)
-          print("=== Patched Weaver::Weaver() ===")
-          print("\n".join(src.splitlines()[45:90]))
-          PY
-          ccache --set-config=base_dir="$OFOX_DIR" || true
+          ccache --set-config=base_dir="$TWRP_DIR" || true
           ccache --set-config=hash_dir=false || true
           ccache --set-config=sloppiness=file_macro,time_macros,include_file_mtime,include_file_ctime || true
+          sed -i 's/return sandboxConfig\.working/return false/g' build/soong/ui/build/sandbox_linux.go || true
           set +e
-          source device/samsung/m35x/vendorsetup.sh m35x
           source build/envsetup.sh
           lunch twrp_m35x-bp2a-eng
           LUNCH_RC=$?
@@ -195,13 +142,12 @@ jobs:
           fi
           df -h
 
-      - name: Package ofox.img and ofox.tar
+      - name: Package twrp.img and twrp.tar
         shell: bash
         run: |
           set -euo pipefail
-          out="$OFOX_DIR/out/target/product/m35x"
+          out="$TWRP_DIR/out/target/product/m35x"
           mkdir -p "$RUNNER_TEMP/release"
-          # Verify critical ramdisk binaries do not miss libsysutils.so
           if ! find "$out/recovery/root" -name "libsysutils.so" | grep -q .; then
             echo "::error::libsysutils.so is MISSING from recovery/root! Device would hang on boot logo."
             exit 1
@@ -216,39 +162,37 @@ jobs:
           grep -q "ld.config.m35x.txt" "$out/recovery/root/init.recovery.teegris.rc" || { echo "::error::init.recovery.teegris.rc missing ld.config.m35x.txt copy!"; exit 1; }
           grep -q "android.hidl.manager" "$out/recovery/root/system/etc/vintf/manifest.xml" || { echo "::error::system/etc/vintf/manifest.xml missing android.hidl.manager@1.2!"; exit 1; }
           test -f "$out/recovery/root/system/etc/task_profiles.json" || { echo "::error::task_profiles.json missing!"; exit 1; }
-          cp "$out/recovery.img" "$RUNNER_TEMP/release/ofox.img"
-          tar -C "$out" -cf "$RUNNER_TEMP/release/ofox.tar" recovery.img
-          cp "$out"/OrangeFox*.zip "$RUNNER_TEMP/release/" 2>/dev/null || true
+          cp "$out/recovery.img" "$RUNNER_TEMP/release/twrp.img"
+          tar -C "$out" -cf "$RUNNER_TEMP/release/twrp.tar" recovery.img
           (cd "$RUNNER_TEMP/release" && sha256sum * > SHA256SUMS && cat SHA256SUMS)
 
       - name: Set release notes
         shell: bash
         run: |
           cat <<EOF > "$RUNNER_TEMP/changelog.txt"
-          ## OrangeFox 16 (Unofficial) for Samsung Galaxy M35 5G - SM-M356B (m35x)
+          ## TWRP 16 (Unofficial) for Samsung Galaxy M35 5G - SM-M356B (m35x)
           _Note: Flash at your own risk._
 
           ### Resources
-          * [OrangeFox Manifest (fox_16.0)](https://gitlab.com/OrangeFox/Manifest/-/tree/fox_16.0)
-          * [Device Tree (fox_16.0)](https://github.com/${{ github.repository }}/tree/${{ github.ref_name }})
+          * [TWRP-Test Manifest (twrp-16.0)](https://github.com/TWRP-Test/platform_manifest_twrp_aosp/tree/twrp-16.0)
+          * [Device Tree (twrp-16.0)](https://github.com/${{ github.repository }}/tree/${{ github.ref_name }})
 
           * **Build Date:** ${{ env.BUILD_DATE }}
-          * **Branch:** fox_16.0 (Android 16 / Lineage 23.2 base)
+          * **Branch:** twrp-16.0 (Android 16 / API 36 base)
           * **Maintainer:** Abhishek Babu
           * **Commit:** [\`${{ env.COMMIT_ID }}\`](https://github.com/${{ github.repository }}/commit/${{ env.COMMIT_ID }})
-          * **Odin Flashable:** \`ofox.tar\` (contains \`recovery.img\`)
-          * **Direct Image:** \`ofox.img\`
+          * **Odin Flashable:** \`twrp.tar\` (contains \`recovery.img\`)
+          * **Direct Image:** \`twrp.img\`
           EOF
 
       - name: Upload to Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            ${{ runner.temp }}/release/ofox.img
-            ${{ runner.temp }}/release/ofox.tar
-            ${{ runner.temp }}/release/OrangeFox*.zip
+            ${{ runner.temp }}/release/twrp.img
+            ${{ runner.temp }}/release/twrp.tar
             ${{ runner.temp }}/release/SHA256SUMS
-          name: OrangeFox 16 Build for Samsung Galaxy M35 5G - SM-M356B (m35x) // ${{ env.BUILD_DATE }}
-          tag_name: ofox-${{ github.run_id }}
+          name: TWRP 16 Build for Samsung Galaxy M35 5G - SM-M356B (m35x) // ${{ env.BUILD_DATE }}
+          tag_name: twrp-16-${{ github.run_id }}
           prerelease: true
           body_path: ${{ runner.temp }}/changelog.txt
