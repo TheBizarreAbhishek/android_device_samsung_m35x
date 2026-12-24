@@ -1,29 +1,29 @@
-name: OrangeFox 16
+name: Build Recovery
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - 'fox_16.0'
+      - 'aera-16.0'
     paths:
       - 'version.mk'
 
 concurrency:
-  group: orangefox-${{ github.repository }}-${{ github.ref }}
+  group: aera-${{ github.repository }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
-    name: Build OrangeFox 16 by ${{ github.actor }}
+    name: Build AERA 16 by ${{ github.actor }}
     runs-on: ubuntu-22.04
     timeout-minutes: 360
     if: github.event.repository.owner.id == github.event.sender.id
     permissions:
       contents: write
     env:
-      FOX_MANIFEST_URL: https://gitlab.com/OrangeFox/Manifest.git
-      FOX_MANIFEST_BRANCH: fox_16.0
-      OFOX_DIR: /home/runner/orangefox
+      AERA_MANIFEST_URL: https://github.com/AERA-Recovery/android_manifest.git
+      AERA_MANIFEST_BRANCH: aera-16.0
+      AERA_DIR: /home/runner/aera
 
     steps:
       - name: Free runner disk space
@@ -53,6 +53,7 @@ jobs:
       - name: Setup ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
+          key: aera-16
           max-size: "8G"
 
       - name: Check out device tree
@@ -70,7 +71,7 @@ jobs:
             lib32readline-dev lib32z1-dev libelf-dev liblz4-tool \
             libncurses5-dev libncurses-dev libssl-dev libxml2-utils lz4 \
             pngcrush python3 rsync schedtool squashfs-tools unzip xsltproc \
-            zip zlib1g-dev
+            zip zlib1g-dev zstd
           sudo apt-get clean
 
       - name: Configure git & install repo
@@ -83,23 +84,23 @@ jobs:
             -o /usr/local/bin/repo
           sudo chmod 0755 /usr/local/bin/repo
 
-      - name: Sync OrangeFox source
+      - name: Sync AERA 16 source
         shell: bash
         run: |
-          mkdir -p "$OFOX_DIR"
-          cd "$OFOX_DIR"
-          repo init --depth=1 --no-repo-verify -u "$FOX_MANIFEST_URL" -b "$FOX_MANIFEST_BRANCH" </dev/null
+          mkdir -p "$AERA_DIR"
+          cd "$AERA_DIR"
+          repo init --depth=1 --no-repo-verify -u "$AERA_MANIFEST_URL" -b "$AERA_MANIFEST_BRANCH" </dev/null
           repo sync -c --no-clone-bundle --no-tags --force-sync --optimized-fetch -j"$(nproc --all)"
           echo "=== Disk before removing .repo ==="
           df -h
-          rm -rf "$OFOX_DIR/.repo"
+          rm -rf "$AERA_DIR/.repo"
           echo "=== Disk after removing .repo ==="
           df -h
 
       - name: Install device tree
         shell: bash
         run: |
-          tree="$OFOX_DIR/device/samsung/m35x"
+          tree="$AERA_DIR/device/samsung/m35x"
           mkdir -p "$(dirname "$tree")"
           rm -rf "$tree"
           mkdir -p "$tree"
@@ -113,17 +114,18 @@ jobs:
         with:
           swap-size-gb: 12
 
-      - name: Build OrangeFox recovery.img
+      - name: Build AERA recovery.img
         shell: bash
         run: |
           set -eo pipefail
-          cd "$OFOX_DIR"
+          cd "$AERA_DIR"
           export ALLOW_MISSING_DEPENDENCIES=true
           export BUILD_BROKEN_DUP_RULES=true
           export BUILD_BROKEN_ELF_PREBUILT_PRODUCT_COPY_FILES=true
           export USE_CCACHE=1
           export CCACHE_EXEC=/usr/bin/ccache
-          export FOX_BUILD_DEVICE=m35x
+          export AERA_BUILD_DEVICE=m35x
+          export AERA_MAINTAINER="Abhishek Babu"
           export OF_MAINTAINER="Abhishek Babu"
           export _JAVA_OPTIONS="-Xmx4g"
           sed -i 's/return sandboxConfig\.working/return false/g' build/soong/ui/build/sandbox_linux.go || true
@@ -178,7 +180,7 @@ jobs:
           print("=== Patched Weaver::Weaver() ===")
           print("\n".join(src.splitlines()[45:90]))
           PY
-          ccache --set-config=base_dir="$OFOX_DIR" || true
+          ccache --set-config=base_dir="$AERA_DIR" || true
           ccache --set-config=hash_dir=false || true
           ccache --set-config=sloppiness=file_macro,time_macros,include_file_mtime,include_file_ctime || true
           set +e
@@ -195,13 +197,12 @@ jobs:
           fi
           df -h
 
-      - name: Package ofox.img and ofox.tar
+      - name: Package aera.img and aera.tar
         shell: bash
         run: |
           set -euo pipefail
-          out="$OFOX_DIR/out/target/product/m35x"
+          out="$AERA_DIR/out/target/product/m35x"
           mkdir -p "$RUNNER_TEMP/release"
-          # Verify critical ramdisk binaries do not miss libsysutils.so
           if ! find "$out/recovery/root" -name "libsysutils.so" | grep -q .; then
             echo "::error::libsysutils.so is MISSING from recovery/root! Device would hang on boot logo."
             exit 1
@@ -216,39 +217,43 @@ jobs:
           grep -q "ld.config.m35x.txt" "$out/recovery/root/init.recovery.teegris.rc" || { echo "::error::init.recovery.teegris.rc missing ld.config.m35x.txt copy!"; exit 1; }
           grep -q "android.hidl.manager" "$out/recovery/root/system/etc/vintf/manifest.xml" || { echo "::error::system/etc/vintf/manifest.xml missing android.hidl.manager@1.2!"; exit 1; }
           test -f "$out/recovery/root/system/etc/task_profiles.json" || { echo "::error::task_profiles.json missing!"; exit 1; }
-          cp "$out/recovery.img" "$RUNNER_TEMP/release/ofox.img"
-          tar -C "$out" -cf "$RUNNER_TEMP/release/ofox.tar" recovery.img
-          cp "$out"/OrangeFox*.zip "$RUNNER_TEMP/release/" 2>/dev/null || true
+          ! grep -q "critical window=0" "$out/recovery/root/system/etc/init/keystore2.rc" || { echo "::error::keystore2.rc has critical window=0 (triggers Download Mode reboot)!"; exit 1; }
+          rec_size=$(stat -c%s "$out/recovery.img")
+          echo "recovery.img size: $rec_size bytes (limit: 100663296 bytes / 96 MiB)"
+          test "$rec_size" -le 100663296 || { echo "::error::recovery.img exceeds 96 MiB partition size!"; exit 1; }
+          cp "$out/recovery.img" "$RUNNER_TEMP/release/aera.img"
+          tar -C "$out" -cf "$RUNNER_TEMP/release/aera.tar" recovery.img
+          cp "$out"/AERA*.zip "$RUNNER_TEMP/release/" 2>/dev/null || true
           (cd "$RUNNER_TEMP/release" && sha256sum * > SHA256SUMS && cat SHA256SUMS)
 
       - name: Set release notes
         shell: bash
         run: |
           cat <<EOF > "$RUNNER_TEMP/changelog.txt"
-          ## OrangeFox 16 (Unofficial) for Samsung Galaxy M35 5G - SM-M356B (m35x)
+          ## AERA Recovery 16 (Unofficial) for Samsung Galaxy M35 5G - SM-M356B (m35x)
           _Note: Flash at your own risk._
 
           ### Resources
-          * [OrangeFox Manifest (fox_16.0)](https://gitlab.com/OrangeFox/Manifest/-/tree/fox_16.0)
-          * [Device Tree (fox_16.0)](https://github.com/${{ github.repository }}/tree/${{ github.ref_name }})
+          * [AERA Recovery Manifest (aera-16.0)](https://github.com/AERA-Recovery/android_manifest/tree/aera-16.0)
+          * [Device Tree (aera-16.0)](https://github.com/${{ github.repository }}/tree/${{ github.ref_name }})
 
           * **Build Date:** ${{ env.BUILD_DATE }}
-          * **Branch:** fox_16.0 (Android 16 / Lineage 23.2 base)
+          * **Branch:** aera-16.0 (Android 16 / LVGL UI base)
           * **Maintainer:** Abhishek Babu
           * **Commit:** [\`${{ env.COMMIT_ID }}\`](https://github.com/${{ github.repository }}/commit/${{ env.COMMIT_ID }})
-          * **Odin Flashable:** \`ofox.tar\` (contains \`recovery.img\`)
-          * **Direct Image:** \`ofox.img\`
+          * **Odin Flashable:** \`aera.tar\` (contains \`recovery.img\`)
+          * **Direct Image:** \`aera.img\`
           EOF
 
       - name: Upload to Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            ${{ runner.temp }}/release/ofox.img
-            ${{ runner.temp }}/release/ofox.tar
-            ${{ runner.temp }}/release/OrangeFox*.zip
+            ${{ runner.temp }}/release/aera.img
+            ${{ runner.temp }}/release/aera.tar
+            ${{ runner.temp }}/release/AERA*.zip
             ${{ runner.temp }}/release/SHA256SUMS
-          name: OrangeFox 16 Build for Samsung Galaxy M35 5G - SM-M356B (m35x) // ${{ env.BUILD_DATE }}
-          tag_name: ofox-${{ github.run_id }}
+          name: AERA Recovery 16 Build for Samsung Galaxy M35 5G - SM-M356B (m35x) // ${{ env.BUILD_DATE }}
+          tag_name: aera-16-${{ github.run_id }}
           prerelease: true
           body_path: ${{ runner.temp }}/changelog.txt

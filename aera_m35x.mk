@@ -1,0 +1,20 @@
+#
+# AERA Recovery settings for Samsung Galaxy M35 5G (SM-M356B, m35x)
+#
+
+AERA_MAINTAINER := Abhishek Babu
+
+# Screen & status bar (1080x2340, 120Hz/90Hz panel)
+AERA_SCREEN_H := 2340
+AERA_STATUS_H := 122
+AERA_STATUS_INDENT_LEFT := 80
+AERA_STATUS_INDENT_RIGHT := 80
+AERA_HIDE_NOTCH := 1
+AERA_USE_GREEN_LED := 0
+AERA_FL_PATH1 := /tmp/torch
+
+# Partitions & tools (non-A/B with dedicated 96 MiB recovery partition)
+AERA_ENABLE_ALL_PARTITION_TOOLS := 1
+AERA_ENABLE_FRP_WIPE := 1
+AERA_UNBIND_SDCARD_F2FS := 1
+AERA_NO_TREBLE_COMPATIBILITY_CHECK := 1
