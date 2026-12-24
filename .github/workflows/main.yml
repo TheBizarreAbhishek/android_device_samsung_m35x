@@ -4,17 +4,17 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - 'yarp-16.0'
+      - 'twrp-16.0'
     paths:
       - 'version.mk'
 
 concurrency:
-  group: yarp-${{ github.repository }}-${{ github.ref }}
+  group: twrp-${{ github.repository }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
-    name: Build YARP 16 by ${{ github.actor }}
+    name: Build TWRP 16 (Classic UI) by ${{ github.actor }}
     runs-on: ubuntu-22.04
     timeout-minutes: 360
     if: github.event.repository.owner.id == github.event.sender.id
@@ -23,6 +23,7 @@ jobs:
     env:
       TWRP_MANIFEST_URL: https://github.com/TWRP-Test/platform_manifest_twrp_aosp.git
       TWRP_MANIFEST_BRANCH: twrp-16.0
+      TWRP_CLASSIC_RECOVERY_SHA: 0315dbb53c47a0532546b7056f6af71b4dc0ddab
       TWRP_DIR: /home/runner/twrp
 
     steps:
@@ -53,7 +54,7 @@ jobs:
       - name: Setup ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
-          key: yarp-16
+          key: twrp-classic-16
           max-size: "8G"
 
       - name: Check out device tree
@@ -84,13 +85,20 @@ jobs:
             -o /usr/local/bin/repo
           sudo chmod 0755 /usr/local/bin/repo
 
-      - name: Sync YARP 16 source
+      - name: Sync Classic TWRP 16 source
         shell: bash
         run: |
           mkdir -p "$TWRP_DIR"
           cd "$TWRP_DIR"
           repo init --depth=1 --no-repo-verify -u "$TWRP_MANIFEST_URL" -b "$TWRP_MANIFEST_BRANCH" </dev/null
           repo sync -c --no-clone-bundle --no-tags --force-sync --optimized-fetch -j"$(nproc --all)"
+          echo "=== Pin bootable/recovery to classic TWRP 16 (pre-GUI2/YARP) ==="
+          git -C "$TWRP_DIR/bootable/recovery" fetch --depth=1 origin "$TWRP_CLASSIC_RECOVERY_SHA"
+          git -C "$TWRP_DIR/bootable/recovery" checkout --detach FETCH_HEAD
+          rm -rf "$TWRP_DIR/external/lvgl"
+          test -d "$TWRP_DIR/bootable/recovery/gui" || { echo "::error::Classic gui/ missing!"; exit 1; }
+          test ! -d "$TWRP_DIR/bootable/recovery/gui2" || { echo "::error::YARP gui2/ should NOT be present!"; exit 1; }
+          echo "bootable/recovery HEAD: $(git -C "$TWRP_DIR/bootable/recovery" rev-parse HEAD)"
           echo "=== Disk before removing .repo ==="
           df -h
           rm -rf "$TWRP_DIR/.repo"
@@ -118,7 +126,7 @@ jobs:
         with:
           swap-size-gb: 12
 
-      - name: Build YARP recovery.img
+      - name: Build TWRP recovery.img
         shell: bash
         run: |
           set -eo pipefail
@@ -146,7 +154,7 @@ jobs:
           fi
           df -h
 
-      - name: Package yarp.img and yarp.tar
+      - name: Package twrp.img and twrp.tar
         shell: bash
         run: |
           set -euo pipefail
@@ -167,37 +175,38 @@ jobs:
           grep -q "android.hidl.manager" "$out/recovery/root/system/etc/vintf/manifest.xml" || { echo "::error::system/etc/vintf/manifest.xml missing android.hidl.manager@1.2!"; exit 1; }
           test -f "$out/recovery/root/system/etc/task_profiles.json" || { echo "::error::task_profiles.json missing!"; exit 1; }
           ! grep -q "critical window=0" "$out/recovery/root/system/etc/init/keystore2.rc" || { echo "::error::keystore2.rc still has critical window=0 (triggers Download Mode reboot)!"; exit 1; }
-          cp "$out/recovery.img" "$RUNNER_TEMP/release/yarp.img"
-          tar -C "$out" -cf "$RUNNER_TEMP/release/yarp.tar" recovery.img
+          cp "$out/recovery.img" "$RUNNER_TEMP/release/twrp.img"
+          tar -C "$out" -cf "$RUNNER_TEMP/release/twrp.tar" recovery.img
           (cd "$RUNNER_TEMP/release" && sha256sum * > SHA256SUMS && cat SHA256SUMS)
 
       - name: Set release notes
         shell: bash
         run: |
           cat <<EOF > "$RUNNER_TEMP/changelog.txt"
-          ## YARP 16 (LVGL GUI2, Unofficial) for Samsung Galaxy M35 5G - SM-M356B (m35x)
+          ## TWRP 16 (Classic UI, Unofficial) for Samsung Galaxy M35 5G - SM-M356B (m35x)
           _Note: Flash at your own risk._
 
           ### Resources
-          * [YARP / TWRP-Test Manifest (twrp-16.0)](https://github.com/TWRP-Test/platform_manifest_twrp_aosp/tree/twrp-16.0)
-          * [Device Tree (yarp-16.0)](https://github.com/${{ github.repository }}/tree/${{ github.ref_name }})
+          * [TWRP-Test Manifest (twrp-16.0)](https://github.com/TWRP-Test/platform_manifest_twrp_aosp/tree/twrp-16.0)
+          * Classic UI Pin: [\`0315dbb5\`](https://github.com/TWRP-Test/android_bootable_recovery/commit/0315dbb53c47a0532546b7056f6af71b4dc0ddab) (pre-YARP / pre-GUI2)
+          * [Device Tree (twrp-16.0)](https://github.com/${{ github.repository }}/tree/${{ github.ref_name }})
 
           * **Build Date:** ${{ env.BUILD_DATE }}
-          * **Branch:** yarp-16.0 (YARP / LVGL gui2 on Android 16 / API 36 base)
+          * **Branch:** twrp-16.0 (Classic TWRP UI on Android 16 / API 36 base)
           * **Maintainer:** Abhishek Babu
           * **Commit:** [\`${{ env.COMMIT_ID }}\`](https://github.com/${{ github.repository }}/commit/${{ env.COMMIT_ID }})
-          * **Odin Flashable:** \`yarp.tar\` (contains \`recovery.img\`)
-          * **Direct Image:** \`yarp.img\`
+          * **Odin Flashable:** \`twrp.tar\` (contains \`recovery.img\`)
+          * **Direct Image:** \`twrp.img\`
           EOF
 
       - name: Upload to Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            ${{ runner.temp }}/release/yarp.img
-            ${{ runner.temp }}/release/yarp.tar
+            ${{ runner.temp }}/release/twrp.img
+            ${{ runner.temp }}/release/twrp.tar
             ${{ runner.temp }}/release/SHA256SUMS
-          name: YARP 16 Build for Samsung Galaxy M35 5G - SM-M356B (m35x) // ${{ env.BUILD_DATE }}
-          tag_name: yarp-16-${{ github.run_id }}
+          name: TWRP 16 (Classic UI) Build for Samsung Galaxy M35 5G - SM-M356B (m35x) // ${{ env.BUILD_DATE }}
+          tag_name: twrp-16-${{ github.run_id }}
           prerelease: true
           body_path: ${{ runner.temp }}/changelog.txt
