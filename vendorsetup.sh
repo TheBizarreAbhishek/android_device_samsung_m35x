@@ -41,7 +41,7 @@ if [ "${1:-}" = "$FDEVICE" ] || [ "${FOX_BUILD_DEVICE:-}" = "$FDEVICE" ]; then
   export OF_USE_GREEN_LED=0
   export OF_PASSWORD_BACKUP_PARTITION="/cache"
   export OF_FLASHLIGHT_ENABLE=1
-  export OF_FL_PATH1="/sys/class/camera/flash/rear_flash"
+  export OF_FL_PATH1="/tmp/torch"
   export OF_QUICK_BACKUP_LIST="/boot;/dtbo;"
   export FOX_USE_BASH_SHELL=1
   export FOX_ASH_IS_BASH=1

@@ -20,6 +20,9 @@ on fs
     start extract_ta
 
 on boot
+    mkdir /tmp/torch 0755 root root
+    symlink /sys/class/camera/flash/rear_flash /tmp/torch/brightness
+    write /tmp/torch/max_brightness 1
     start health-hal-2-1
 
 service watchdogd /system/bin/watchdogd 10 20
