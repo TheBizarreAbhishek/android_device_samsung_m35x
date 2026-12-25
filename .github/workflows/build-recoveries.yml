@@ -59,10 +59,10 @@ jobs:
 
           SEL_JSON=$(printf '%s\n' "${SELECTED[@]}" | jq -R . | jq -s -c .)
           VARIANTS_JSON='[
-            {"variant":"ofox","title":"OrangeFox 16","branch":"fox_16.0","manifest_url":"https://gitlab.com/OrangeFox/Manifest.git","manifest_branch":"fox_16.0","src_dir":"/home/runner/orangefox","ccache_key":"ofox-16","classic_sha":"","patch_weaver":"true","patch_keystore":"false","patch_nonab":"false","source_vendorsetup":"true","copy_avatar":"true","check_system_vintf":"false","check_96mb":"false"},
-            {"variant":"twrp","title":"TWRP 16 (Classic UI)","branch":"twrp-16.0","manifest_url":"https://github.com/TWRP-Test/platform_manifest_twrp_aosp.git","manifest_branch":"twrp-16.0","src_dir":"/home/runner/twrp","ccache_key":"twrp-classic-16","classic_sha":"0315dbb53c47a0532546b7056f6af71b4dc0ddab","patch_weaver":"false","patch_keystore":"true","patch_nonab":"true","source_vendorsetup":"false","copy_avatar":"false","check_system_vintf":"true","check_96mb":"false"},
-            {"variant":"yarp","title":"YARP 16 (LVGL gui2)","branch":"yarp-16.0","manifest_url":"https://github.com/TWRP-Test/platform_manifest_twrp_aosp.git","manifest_branch":"twrp-16.0","src_dir":"/home/runner/twrp","ccache_key":"yarp-16","classic_sha":"","patch_weaver":"false","patch_keystore":"true","patch_nonab":"false","source_vendorsetup":"false","copy_avatar":"false","check_system_vintf":"true","check_96mb":"false"},
-            {"variant":"aera","title":"AERA Recovery 16","branch":"aera-16.0","manifest_url":"https://github.com/AERA-Recovery/android_manifest.git","manifest_branch":"aera-16.0","src_dir":"/home/runner/aera","ccache_key":"aera-16","classic_sha":"","patch_weaver":"true","patch_keystore":"false","patch_nonab":"false","source_vendorsetup":"true","copy_avatar":"false","check_system_vintf":"false","check_96mb":"true"}
+            {"variant":"ofox","title":"OrangeFox 16","asset_prefix":"OrangeFox-R12.0-Unofficial-m35x","branch":"fox_16.0","manifest_url":"https://gitlab.com/OrangeFox/Manifest.git","manifest_branch":"fox_16.0","src_dir":"/home/runner/orangefox","ccache_key":"ofox-16","classic_sha":"","patch_weaver":"true","patch_keystore":"false","patch_nonab":"false","source_vendorsetup":"true","copy_avatar":"true","check_system_vintf":"false","check_96mb":"false"},
+            {"variant":"twrp","title":"TWRP 16 (Classic UI)","asset_prefix":"TWRP-3.7.1_16-Unofficial-m35x","branch":"twrp-16.0","manifest_url":"https://github.com/TWRP-Test/platform_manifest_twrp_aosp.git","manifest_branch":"twrp-16.0","src_dir":"/home/runner/twrp","ccache_key":"twrp-classic-16","classic_sha":"0315dbb53c47a0532546b7056f6af71b4dc0ddab","patch_weaver":"false","patch_keystore":"true","patch_nonab":"true","source_vendorsetup":"false","copy_avatar":"false","check_system_vintf":"true","check_96mb":"false"},
+            {"variant":"yarp","title":"YARP 16 (LVGL gui2)","asset_prefix":"YARP-3.7.1_16-Unofficial-m35x","branch":"yarp-16.0","manifest_url":"https://github.com/TWRP-Test/platform_manifest_twrp_aosp.git","manifest_branch":"twrp-16.0","src_dir":"/home/runner/twrp","ccache_key":"yarp-16","classic_sha":"","patch_weaver":"false","patch_keystore":"true","patch_nonab":"false","source_vendorsetup":"false","copy_avatar":"false","check_system_vintf":"true","check_96mb":"false"},
+            {"variant":"aera","title":"AERA Recovery 16","asset_prefix":"AERA-R1.0-Beta-Unofficial-m35x","branch":"aera-16.0","manifest_url":"https://github.com/AERA-Recovery/android_manifest.git","manifest_branch":"aera-16.0","src_dir":"/home/runner/aera","ccache_key":"aera-16","classic_sha":"","patch_weaver":"true","patch_keystore":"false","patch_nonab":"false","source_vendorsetup":"true","copy_avatar":"false","check_system_vintf":"false","check_96mb":"true"}
           ]'
           MATRIX=$(echo "$VARIANTS_JSON" | jq --argjson sel "$SEL_JSON" -c '{include: map(select(.variant as $v | $sel | index($v)))}')
           echo "Selected matrix: $MATRIX"
@@ -334,14 +334,15 @@ jobs:
             test "$rec_size" -le 100663296 || { echo "::error::recovery.img exceeds 96 MiB!"; exit 1; }
           fi
 
-          cp "$out/recovery.img" "$pkg/${V}.img"
-          tar -C "$out" -cf "$pkg/${V}.tar" recovery.img
+          PREFIX="${{ matrix.asset_prefix }}"
+          cp "$out/recovery.img" "$pkg/${PREFIX}.img"
+          tar -C "$out" -cf "$pkg/${PREFIX}.tar" recovery.img
           if [ "$V" = "ofox" ]; then
             cp "$out"/OrangeFox*.zip "$pkg/" 2>/dev/null || true
           elif [ "$V" = "aera" ]; then
             cp "$out"/AERA*.zip "$pkg/" 2>/dev/null || true
           fi
-          echo "| **${{ matrix.title }}** | \`${{ matrix.branch }}\` (\`${{ env.COMMIT_ID }}\`) | \`${V}.tar\` / \`${V}.img\` |" > "$pkg/.meta-${V}.md"
+          echo "| **${{ matrix.title }}** | \`${{ matrix.branch }}\` (\`${{ env.COMMIT_ID }}\`) | \`${PREFIX}.tar\` / \`${PREFIX}.img\` |" > "$pkg/.meta-${V}.md"
           ls -lh "$pkg"
 
       - name: Upload ${{ matrix.variant }} artifact
@@ -416,7 +417,7 @@ jobs:
             cat .meta-*.md 2>/dev/null || true
             echo ""
             echo "### Flashing Instructions (Important)"
-            echo "1. Download the desired **\`.tar\`** file (\`ofox.tar\`, \`twrp.tar\`, \`yarp.tar\`, or \`aera.tar\`) and verify it against \`SHA256SUMS\`."
+            echo "1. Download the desired **\`.tar\`** file (\`OrangeFox-R12.0-Unofficial-m35x.tar\`, \`TWRP-3.7.1_16-Unofficial-m35x.tar\`, \`YARP-3.7.1_16-Unofficial-m35x.tar\`, or \`AERA-R1.0-Beta-Unofficial-m35x.tar\`) and verify it against \`SHA256SUMS\`."
             echo "2. Boot into **Download Mode**."
             echo "3. Load the \`.tar\` into Odin's **\`AP\`** slot with **Auto-Reboot UNCHECKED**."
             echo "4. Flash, then hold **Power + Volume Down** until black and immediately switch to **Power + Volume Up** to enter recovery."
