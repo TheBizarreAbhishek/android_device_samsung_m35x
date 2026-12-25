@@ -1,0 +1,431 @@
+name: Build Recoveries
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_all:
+        description: "Build ALL Android 16 variants in parallel (overrides checkboxes below)"
+        type: boolean
+        default: true
+      build_ofox:
+        description: "Build: ofox (OrangeFox 16 — fox_16.0)"
+        type: boolean
+        default: false
+      build_twrp:
+        description: "Build: twrp (TWRP 16 Classic UI — twrp-16.0)"
+        type: boolean
+        default: false
+      build_yarp:
+        description: "Build: yarp (YARP 16 @ 120 FPS — yarp-16.0)"
+        type: boolean
+        default: false
+      build_aera:
+        description: "Build: aera (AERA Recovery 16 — aera-16.0)"
+        type: boolean
+        default: false
+      release_tag:
+        description: "GitHub Release tag & title"
+        type: string
+        default: "Recovery"
+
+concurrency:
+  group: recoveries-${{ github.repository }}-${{ github.event.inputs.release_tag || 'Recovery' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  setup:
+    name: Setup Recovery Matrix
+    runs-on: ubuntu-22.04
+    if: github.event.repository.owner.id == github.event.sender.id
+    outputs:
+      matrix: ${{ steps.set-matrix.outputs.matrix }}
+    steps:
+      - id: set-matrix
+        shell: bash
+        run: |
+          SELECTED=()
+          if [[ "${{ github.event.inputs.build_all }}" == "true" ]]; then
+            SELECTED=("ofox" "twrp" "yarp" "aera")
+          else
+            [[ "${{ github.event.inputs.build_ofox }}" == "true" ]] && SELECTED+=("ofox")
+            [[ "${{ github.event.inputs.build_twrp }}" == "true" ]] && SELECTED+=("twrp")
+            [[ "${{ github.event.inputs.build_yarp }}" == "true" ]] && SELECTED+=("yarp")
+            [[ "${{ github.event.inputs.build_aera }}" == "true" ]] && SELECTED+=("aera")
+          fi
+          [[ ${#SELECTED[@]} -eq 0 ]] && SELECTED=("ofox" "twrp" "yarp" "aera")
+
+          SEL_JSON=$(printf '%s\n' "${SELECTED[@]}" | jq -R . | jq -s -c .)
+          VARIANTS_JSON='[
+            {"variant":"ofox","title":"OrangeFox 16","branch":"fox_16.0","manifest_url":"https://gitlab.com/OrangeFox/Manifest.git","manifest_branch":"fox_16.0","src_dir":"/home/runner/orangefox","ccache_key":"ofox-16","classic_sha":"","patch_weaver":"true","patch_keystore":"false","patch_nonab":"false","source_vendorsetup":"true","copy_avatar":"true","check_system_vintf":"false","check_96mb":"false"},
+            {"variant":"twrp","title":"TWRP 16 (Classic UI)","branch":"twrp-16.0","manifest_url":"https://github.com/TWRP-Test/platform_manifest_twrp_aosp.git","manifest_branch":"twrp-16.0","src_dir":"/home/runner/twrp","ccache_key":"twrp-classic-16","classic_sha":"0315dbb53c47a0532546b7056f6af71b4dc0ddab","patch_weaver":"false","patch_keystore":"true","patch_nonab":"true","source_vendorsetup":"false","copy_avatar":"false","check_system_vintf":"true","check_96mb":"false"},
+            {"variant":"yarp","title":"YARP 16 (LVGL gui2)","branch":"yarp-16.0","manifest_url":"https://github.com/TWRP-Test/platform_manifest_twrp_aosp.git","manifest_branch":"twrp-16.0","src_dir":"/home/runner/twrp","ccache_key":"yarp-16","classic_sha":"","patch_weaver":"false","patch_keystore":"true","patch_nonab":"false","source_vendorsetup":"false","copy_avatar":"false","check_system_vintf":"true","check_96mb":"false"},
+            {"variant":"aera","title":"AERA Recovery 16","branch":"aera-16.0","manifest_url":"https://github.com/AERA-Recovery/android_manifest.git","manifest_branch":"aera-16.0","src_dir":"/home/runner/aera","ccache_key":"aera-16","classic_sha":"","patch_weaver":"true","patch_keystore":"false","patch_nonab":"false","source_vendorsetup":"true","copy_avatar":"false","check_system_vintf":"false","check_96mb":"true"}
+          ]'
+          MATRIX=$(echo "$VARIANTS_JSON" | jq --argjson sel "$SEL_JSON" -c '{include: map(select(.variant as $v | $sel | index($v)))}')
+          echo "Selected matrix: $MATRIX"
+          echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.title }}
+    needs: setup
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.setup.outputs.matrix) }}
+
+    steps:
+      - name: Free runner disk space
+        uses: rokibhasansagar/slimhub_actions@main
+
+      - name: Extra disk cleanup
+        shell: bash
+        run: |
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /usr/local/lib/android \
+            /opt/ghc \
+            /opt/hostedtoolcache/CodeQL \
+            /usr/local/.ghcup \
+            /usr/share/swift \
+            /usr/local/share/boost \
+            /usr/share/miniconda \
+            /usr/local/julia* \
+            /usr/local/share/powershell \
+            /usr/local/share/chromium \
+            /usr/local/share/edge_driver \
+            /usr/share/rust \
+            /var/lib/docker || true
+          sudo apt-get clean || true
+          df -h
+
+      - name: Setup ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ${{ matrix.ccache_key }}
+          max-size: "8G"
+
+      - name: Check out device tree (${{ matrix.branch }})
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.branch }}
+          fetch-depth: 1
+
+      - name: Install build dependencies
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential ccache cpio curl flex g++-multilib \
+            gcc-multilib git gnupg gperf imagemagick lib32ncurses-dev \
+            lib32readline-dev lib32z1-dev libelf-dev liblz4-tool \
+            libncurses5-dev libncurses-dev libssl-dev libxml2-utils lz4 \
+            pngcrush python3 rsync schedtool squashfs-tools unzip xsltproc \
+            zip zlib1g-dev zstd
+          sudo apt-get clean
+
+      - name: Configure git & install repo
+        shell: bash
+        run: |
+          git config --global user.name "Abhishek Babu"
+          git config --global user.email "164913157+TheBizarreAbhishek@users.noreply.github.com"
+          git config --global color.ui false
+          sudo curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo \
+            -o /usr/local/bin/repo
+          sudo chmod 0755 /usr/local/bin/repo
+
+      - name: Sync ${{ matrix.title }} source
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC_DIR="${{ matrix.src_dir }}"
+          mkdir -p "$SRC_DIR"
+          cd "$SRC_DIR"
+          repo init --depth=1 --no-repo-verify -u "${{ matrix.manifest_url }}" -b "${{ matrix.manifest_branch }}" </dev/null
+          repo sync -c --no-clone-bundle --no-tags --force-sync --optimized-fetch -j"$(nproc --all)"
+
+          if [ -n "${{ matrix.classic_sha }}" ]; then
+            echo "=== Pin bootable/recovery to classic TWRP 16 (${{ matrix.classic_sha }}) ==="
+            git -C "$SRC_DIR/bootable/recovery" fetch --depth=1 https://github.com/TWRP-Test/android_bootable_recovery.git "${{ matrix.classic_sha }}"
+            git -C "$SRC_DIR/bootable/recovery" checkout --detach FETCH_HEAD
+            rm -rf "$SRC_DIR/external/lvgl"
+            test -d "$SRC_DIR/bootable/recovery/gui" || { echo "::error::Classic gui/ missing!"; exit 1; }
+            test ! -d "$SRC_DIR/bootable/recovery/gui2" || { echo "::error::YARP gui2/ should NOT be present!"; exit 1; }
+          fi
+
+          echo "=== Disk before removing .repo ==="
+          df -h
+          rm -rf "$SRC_DIR/.repo"
+          echo "=== Disk after removing .repo ==="
+          df -h
+
+          if [ "${{ matrix.patch_keystore }}" = "true" ]; then
+            echo "=== Patch keystore2.rc (remove critical window=0 to prevent Download Mode reboot) ==="
+            sed -i '/critical window=0/d; /Reboot to bootloader if Keystore/d' "$SRC_DIR/bootable/recovery/etc/init/keystore2.rc"
+            ! grep -q 'critical window=0' "$SRC_DIR/bootable/recovery/etc/init/keystore2.rc"
+          fi
+
+          if [ "${{ matrix.patch_nonab }}" = "true" ]; then
+            echo "=== Patch non-A/B BootControlClient guards (Issue #38 in 0315dbb5) ==="
+            SRC_DIR="$SRC_DIR" python3 - <<'PYPATCH'
+          import os
+          src_dir = os.environ["SRC_DIR"]
+          pm_path = os.path.join(src_dir, "bootable/recovery/partitionmanager.cpp")
+          pm = open(pm_path).read()
+          old_pm = """std::string TWPartitionManager::GetSuperPartition() {
+            std::string super_device = "super";
+            if (const auto module = BootControlClient::WaitForService()) {
+              super_device = fs_mgr_get_super_partition_name(module->GetCurrentSlot());
+            } else {
+              // No boot control HAL is available.
+              LOGINFO("Boot control HAL unavailable, using static super partition path\\n");
+            }
+            return GetByNamePath(super_device);
+          }"""
+          new_pm = """std::string TWPartitionManager::GetSuperPartition() {
+            std::string super_device = "super";
+          #ifdef AB_OTA_UPDATER
+            if (const auto module = BootControlClient::WaitForService()) {
+              super_device = fs_mgr_get_super_partition_name(module->GetCurrentSlot());
+            } else {
+              // No boot control HAL is available.
+              LOGINFO("Boot control HAL unavailable, using static super partition path\\n");
+            }
+          #else
+            LOGINFO("Non-A/B device, using static super partition path\\n");
+          #endif
+            return GetByNamePath(super_device);
+          }"""
+          assert old_pm in pm, "GetSuperPartition block not found"
+          open(pm_path, "w").write(pm.replace(old_pm, new_pm, 1))
+
+          rp_path = os.path.join(src_dir, "bootable/recovery/twrpRepacker.cpp")
+          rp = open(rp_path).read()
+          start = rp.index("\t// A/B with dedicated recovery partition\n")
+          end_marker = "\t\t// if we reach here, something is awry - bale out\n\t\treturn false;\n\t}\n"
+          end = rp.index(end_marker, start) + len(end_marker)
+          rp = rp[:start] + "#ifdef AB_OTA_UPDATER\n" + rp[start:end] + "#endif\n" + rp[end:]
+          open(rp_path, "w").write(rp)
+          print("Patched partitionmanager.cpp and twrpRepacker.cpp cleanly!")
+          PYPATCH
+          fi
+
+          if [ "${{ matrix.patch_weaver }}" = "true" ]; then
+            echo "=== Patch system/vold/Weaver1.cpp (keep waitForService/getService for lazy Weaver) ==="
+            SRC_DIR="$SRC_DIR" python3 - <<'PYWEAVER'
+          import os, re, sys
+          p = os.path.join(os.environ["SRC_DIR"], "system/vold/Weaver1.cpp")
+          if not os.path.isfile(p):
+              print(f"WARN: {p} not found, skipping Weaver patch")
+              sys.exit(0)
+          src = open(p).read()
+          if "AServiceManager_isDeclared" in src:
+              print(f"OK: {p} already checks AServiceManager_isDeclared")
+              sys.exit(0)
+          m = re.search(r"Weaver::Weaver\(\)\s*\{.*?\n\}", src, re.S)
+          assert m, f"Could not find Weaver::Weaver() in {p}"
+          new_ctor = """Weaver::Weaver() {
+              const std::string instance = std::string(::aidl::android::hardware::weaver::IWeaver::descriptor) + "/default";
+              if (AServiceManager_isDeclared(instance.c_str())) {
+                  AIBinder* binder = AServiceManager_waitForService(instance.c_str());
+                  mAidlDevice = ::aidl::android::hardware::weaver::IWeaver::fromBinder(ndk::SpAIBinder(binder));
+              }
+              if (mAidlDevice == nullptr) {
+                  mDevice = ::android::hardware::weaver::V1_0::IWeaver::getService();
+              }
+              GottenConfig = false;
+          }"""
+          open(p, "w").write(src[:m.start()] + new_ctor + src[m.end():])
+          print("Patched Weaver1.cpp cleanly!")
+          PYWEAVER
+          fi
+
+      - name: Install device tree
+        shell: bash
+        run: |
+          SRC_DIR="${{ matrix.src_dir }}"
+          tree="$SRC_DIR/device/samsung/m35x"
+          mkdir -p "$(dirname "$tree")"
+          rm -rf "$tree"
+          mkdir -p "$tree"
+          rsync -a --exclude .git --exclude .github "$GITHUB_WORKSPACE/" "$tree/"
+          chmod 755 "$tree/recovery/root/vendor/bin/extract_ta.sh" "$tree/recovery/root/system/bin/postrecoveryboot.sh"
+          if [ "${{ matrix.copy_avatar }}" = "true" ]; then
+            cp -f "$tree/maintainer.png" "$SRC_DIR/bootable/recovery/gui/theme/portrait_hdpi/images/Default/About/maintainer.png"
+          fi
+          echo "COMMIT_ID=$(git -C "$GITHUB_WORKSPACE" rev-parse --short HEAD)" >> "$GITHUB_ENV"
+
+      - name: Configure swap (replace existing with 12G)
+        uses: pierotofy/set-swap-space@master
+        with:
+          swap-size-gb: 12
+
+      - name: Build ${{ matrix.title }} recovery.img
+        shell: bash
+        run: |
+          set -eo pipefail
+          SRC_DIR="${{ matrix.src_dir }}"
+          cd "$SRC_DIR"
+          export ALLOW_MISSING_DEPENDENCIES=true
+          export BUILD_BROKEN_DUP_RULES=true
+          export BUILD_BROKEN_ELF_PREBUILT_PRODUCT_COPY_FILES=true
+          export USE_CCACHE=1
+          export CCACHE_EXEC=/usr/bin/ccache
+          export _JAVA_OPTIONS="-Xmx4g"
+          export OF_MAINTAINER="Abhishek Babu"
+          if [ "${{ matrix.variant }}" = "ofox" ]; then
+            export FOX_BUILD_DEVICE=m35x
+          elif [ "${{ matrix.variant }}" = "aera" ]; then
+            export AERA_BUILD_DEVICE=m35x
+            export AERA_MAINTAINER="Abhishek Babu"
+          fi
+          ccache --set-config=base_dir="$SRC_DIR" || true
+          ccache --set-config=hash_dir=false || true
+          ccache --set-config=sloppiness=file_macro,time_macros,include_file_mtime,include_file_ctime || true
+          sed -i 's/return sandboxConfig\.working/return false/g' build/soong/ui/build/sandbox_linux.go || true
+          set +e
+          if [ "${{ matrix.source_vendorsetup }}" = "true" ]; then
+            source device/samsung/m35x/vendorsetup.sh m35x
+          fi
+          source build/envsetup.sh
+          lunch twrp_m35x-bp2a-eng
+          LUNCH_RC=$?
+          set -e
+          [ "$LUNCH_RC" -eq 0 ] || exit "$LUNCH_RC"
+          if type mka >/dev/null 2>&1; then
+            mka adbd recoveryimage
+          else
+            m -j"$(nproc --all)" adbd recoveryimage
+          fi
+          df -h
+
+      - name: Verify and package ${{ matrix.variant }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC_DIR="${{ matrix.src_dir }}"
+          V="${{ matrix.variant }}"
+          out="$SRC_DIR/out/target/product/m35x"
+          pkg="$RUNNER_TEMP/pkg"
+          mkdir -p "$pkg"
+
+          find "$out/recovery/root" -name "libsysutils.so" | grep -q . || { echo "::error::libsysutils.so missing!"; exit 1; }
+          test -f "$out/recovery/root/vendor/lib64/vndk-v33/libbase.so"
+          test -f "$out/recovery/root/vendor/lib64/vndk-v33/libcrypto.so"
+          test -f "$out/recovery/root/vendor/lib64/vndk-v33/libbinder.so"
+          test ! -f "$out/recovery/root/vendor/lib64/vndk-v33/libbinder_ndk.so"
+          grep -q "dir.vendor = /vendor/bin" "$out/recovery/root/system/etc/ld.config.m35x.txt"
+          grep -q "ld.config.m35x.txt" "$out/recovery/root/init.recovery.teegris.rc"
+          grep -q "android.hidl.manager" "$out/recovery/root/system/etc/vintf/manifest.xml"
+          test -f "$out/recovery/root/system/etc/task_profiles.json"
+          ! grep -q "critical window=0" "$out/recovery/root/system/etc/init/keystore2.rc"
+
+          if [ "${{ matrix.check_system_vintf }}" = "true" ]; then
+            test -f "$out/recovery/root/system/etc/vintf/manifest/keymint_m35x.xml"
+            test -f "$out/recovery/root/vendor/etc/vintf/manifest/android.hardware.health@2.1.xml"
+          fi
+
+          if [ "${{ matrix.check_96mb }}" = "true" ]; then
+            rec_size=$(stat -c%s "$out/recovery.img")
+            echo "recovery.img size: $rec_size bytes (limit: 100663296 bytes / 96 MiB)"
+            test "$rec_size" -le 100663296 || { echo "::error::recovery.img exceeds 96 MiB!"; exit 1; }
+          fi
+
+          cp "$out/recovery.img" "$pkg/${V}.img"
+          tar -C "$out" -cf "$pkg/${V}.tar" recovery.img
+          if [ "$V" = "ofox" ]; then
+            cp "$out"/OrangeFox*.zip "$pkg/" 2>/dev/null || true
+          elif [ "$V" = "aera" ]; then
+            cp "$out"/AERA*.zip "$pkg/" 2>/dev/null || true
+          fi
+          echo "| **${{ matrix.title }}** | \`${{ matrix.branch }}\` (\`${{ env.COMMIT_ID }}\`) | \`${V}.tar\` / \`${V}.img\` |" > "$pkg/.meta-${V}.md"
+          ls -lh "$pkg"
+
+      - name: Upload ${{ matrix.variant }} artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: recovery-${{ matrix.variant }}
+          path: ${{ runner.temp }}/pkg
+          include-hidden-files: true
+          retention-days: 7
+
+  release:
+    name: Publish Unified Release
+    needs: build
+    if: always() && needs.build.result != 'cancelled'
+    runs-on: ubuntu-22.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ github.event.inputs.release_tag || 'Recovery' }}
+    steps:
+      - name: Download built artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: recovery-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/release
+
+      - name: Create or update unified GitHub Release
+        shell: bash
+        run: |
+          set -euo pipefail
+          REL_DIR="$RUNNER_TEMP/release"
+          cd "$REL_DIR"
+          ls -la
+
+          if ! ls *.tar >/dev/null 2>&1; then
+            echo "::error::No .tar artifacts produced!"
+            exit 1
+          fi
+
+          # Ensure release exists (non-prerelease)
+          if ! gh release view "$RELEASE_TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" \
+              --repo "${{ github.repository }}" \
+              --title "$RELEASE_TAG" \
+              --notes "Preparing recovery release artifacts..." \
+              --target "${{ github.ref_name }}"
+          fi
+
+          # Upload newly built assets (keeps other variants intact on partial rebuilds)
+          for f in *.img *.tar *.zip; do
+            [ -f "$f" ] || continue
+            gh release upload "$RELEASE_TAG" "$f" --repo "${{ github.repository }}" --clobber
+          done
+
+          # Rebuild combined SHA256SUMS across ALL assets on the release
+          ALL_DIR="$RUNNER_TEMP/all_assets"
+          mkdir -p "$ALL_DIR"
+          gh release download "$RELEASE_TAG" --repo "${{ github.repository }}" \
+            --pattern '*.tar' --pattern '*.img' --pattern '*.zip' \
+            --dir "$ALL_DIR" --clobber
+          (cd "$ALL_DIR" && sha256sum * > SHA256SUMS && cat SHA256SUMS)
+          gh release upload "$RELEASE_TAG" "$ALL_DIR/SHA256SUMS" --repo "${{ github.repository }}" --clobber
+
+          # Update release notes
+          {
+            echo "## Recovery Builds — Samsung Galaxy M35 5G (\`SM-M356B\` / \`m35x\`)"
+            echo ""
+            echo "Unified Android 16 recovery release built in parallel via GitHub Actions (\`build-recoveries.yml\`)."
+            echo ""
+            echo "| Recovery | Branch / Commit | Files |"
+            echo "| --- | --- | --- |"
+            cat .meta-*.md 2>/dev/null || true
+            echo ""
+            echo "### Flashing Instructions (Important)"
+            echo "1. Download the desired **\`.tar\`** file (\`ofox.tar\`, \`twrp.tar\`, \`yarp.tar\`, or \`aera.tar\`) and verify it against \`SHA256SUMS\`."
+            echo "2. Boot into **Download Mode**."
+            echo "3. Load the \`.tar\` into Odin's **\`AP\`** slot with **Auto-Reboot UNCHECKED**."
+            echo "4. Flash, then hold **Power + Volume Down** until black and immediately switch to **Power + Volume Up** to enter recovery."
+            echo ""
+            echo "> Do **not** flash \`.zip\` files via Odin. After Format Data, let Android complete its first boot before copying files to \`/data/media/0\`."
+          } > "$RUNNER_TEMP/release_notes.md"
+
+          gh release edit "$RELEASE_TAG" \
+            --repo "${{ github.repository }}" \
+            --title "$RELEASE_TAG" \
+            --notes-file "$RUNNER_TEMP/release_notes.md" \
+            --prerelease=false
