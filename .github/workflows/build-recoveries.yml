@@ -421,8 +421,6 @@ jobs:
             echo "2. Boot into **Download Mode**."
             echo "3. Load the \`.tar\` into Odin's **\`AP\`** slot with **Auto-Reboot UNCHECKED**."
             echo "4. Flash, then hold **Power + Volume Down** until black and immediately switch to **Power + Volume Up** to enter recovery."
-            echo ""
-            echo "> Do **not** flash \`.zip\` files via Odin. After Format Data, let Android complete its first boot before copying files to \`/data/media/0\`."
           } > "$RUNNER_TEMP/release_notes.md"
 
           gh release edit "$RELEASE_TAG" \

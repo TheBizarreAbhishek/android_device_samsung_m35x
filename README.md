@@ -42,8 +42,6 @@ All Android 16 recoveries on this tree are tested and working with no known bugs
 3. Open **Odin**, load the `.tar` file into the **`AP`** slot, and **uncheck Auto-Reboot**.
 4. Flash, then hold **Power + Volume Down** until the screen turns black and immediately switch to **Power + Volume Up** to boot straight into recovery.
 
-> **Important:** Do **not** flash `OrangeFox*.zip` or `AERA*.zip` with Odin — always use the `.tar` archive. After formatting `/data`, let Android complete its first boot before writing files into `/data/media/0` so User 0 CE encryption policy can be applied properly.
-
 ## Build Instructions
 
 All Android 16 branches build automatically via GitHub Actions (`.github/workflows/main.yml`) on `workflow_dispatch` or changes to `version.mk`.
