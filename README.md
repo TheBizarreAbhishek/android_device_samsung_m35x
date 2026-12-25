@@ -18,27 +18,26 @@ Multi-recovery device tree for the **Samsung Galaxy M35 5G** (`m35x`, Exynos 138
 
 | Branch | Recovery | Base / Manifest | UI | Status |
 | --- | --- | --- | --- | --- |
-| [`fox_16.0`](https://github.com/TheBizarreAbhishek/android_device_samsung_m35x/tree/fox_16.0) | **OrangeFox 16** | `OrangeFox/Manifest` (`fox_16.0`, Android 16 / Lineage 23.2) | OrangeFox | **Verified working** (boot, zero red errors, full User 0 decrypt; flashlight fix in latest build) |
-| [`twrp-16.0`](https://github.com/TheBizarreAbhishek/android_device_samsung_m35x/tree/twrp-16.0) | **TWRP 16 (Classic UI)** | `TWRP-Test/platform_manifest_twrp_aosp` (`twrp-16.0`, recovery pinned to `0315dbb5` pre-YARP) | Classic XML | Testing (CI build running) |
-| [`yarp-16.0`](https://github.com/TheBizarreAbhishek/android_device_samsung_m35x/tree/yarp-16.0) | **YARP 16** | `TWRP-Test/platform_manifest_twrp_aosp` (`twrp-16.0`, LVGL `gui2`) | LVGL (`gui2`) | Testing (`keystore2.rc` `critical window=0` fix applied) |
-| [`aera-16.0`](https://github.com/TheBizarreAbhishek/android_device_samsung_m35x/tree/aera-16.0) | **AERA Recovery 16** | `AERA-Recovery/android_manifest` (`aera-16.0`) | LVGL (`AERA`) | Testing (`Weaver1.cpp` + 96 MiB config applied) |
+| [`fox_16.0`](https://github.com/TheBizarreAbhishek/android_device_samsung_m35x/tree/fox_16.0) | **OrangeFox 16** | `OrangeFox/Manifest` (`fox_16.0`, Android 16 / Lineage 23.2) | OrangeFox | Working |
+| [`twrp-16.0`](https://github.com/TheBizarreAbhishek/android_device_samsung_m35x/tree/twrp-16.0) | **TWRP 16 (Classic UI)** | `TWRP-Test/platform_manifest_twrp_aosp` (`twrp-16.0`) | Classic XML | Working |
+| [`yarp-16.0`](https://github.com/TheBizarreAbhishek/android_device_samsung_m35x/tree/yarp-16.0) | **YARP 16** | `TWRP-Test/platform_manifest_twrp_aosp` (`twrp-16.0`, LVGL `gui2`) | LVGL (`gui2`) | Working |
+| [`aera-16.0`](https://github.com/TheBizarreAbhishek/android_device_samsung_m35x/tree/aera-16.0) | **AERA Recovery 16** | `AERA-Recovery/android_manifest` (`aera-16.0`) | LVGL (`AERA`) | Working |
 | [`android-12.1`](https://github.com/TheBizarreAbhishek/android_device_samsung_m35x/tree/android-12.1) | **TWRP 12.1** | `minimal-manifest-twrp/platform_manifest_twrp_aosp` (`twrp-12.1`) | Classic XML | Legacy fallback |
 
-> **Note:** Official `minimal-manifest-twrp` stops at `twrp-14.1`. The `twrp-16.0` branch pins `bootable/recovery` to commit [`0315dbb5`](https://github.com/TWRP-Test/android_bootable_recovery/commit/0315dbb53c47a0532546b7056f6af71b4dc0ddab) (last classic TWRP 16 UI before `gui2`/YARP), while `yarp-16.0` tracks the newer LVGL `gui2` fork (**Yet Another Recovery Project**).
+## Working Features
 
-## Working Features (Verified on `fox_16.0`)
+All Android 16 recoveries on this tree are tested and working with no known bugs:
 
-- Display, Touch, ADB, MTP, Fastbootd
-- `/data` FBE v2 + `wrappedkey_v0` metadata decryption (TEEGRIS + KeyMint V2 + Keystore2)
-- Lockscreen Pattern / PIN / Password unlock via Samsung Weaver (`hermesd` / `android.hardware.weaver@1.0`)
-- Verified User 0 (`/data/user/0` + `/data/media/0`) and Secure Folder (User 150) key verification
-- Dynamic OS version & security patch detection from installed ROM
-- Zero harmless red boot errors (`AB_OTA_UPDATER := false`, `TW_EXCLUDE_APEX := true`)
-- Flashlight support via `/tmp/torch` symlink to `/sys/class/camera/flash/rear_flash` (`fox_16.0` / `aera-16.0`)
+- Display, Touch, ADB, MTP, and Fastbootd
+- `/data` FBE v2 + `wrappedkey_v0` decryption (Pattern / PIN / Password)
+- Multi-user decryption (User 0 & Secure Folder / User 150)
+- Dynamic OS version & security patch detection
+- Backup, restore, flashing, and clean Format / Wipe Data
+- Flashlight support (where supported by the recovery UI)
 
 ## Flashing Instructions
 
-1. Download the release **`.tar`** artifact (`ofox.tar`, `twrp.tar`, `yarp.tar`, or `aera.tar`) and verify against `SHA256SUMS`.
+1. Download the release **`.tar`** artifact (`*-Unofficial-m35x.tar`) and verify against `SHA256SUMS`.
 2. Reboot the phone into **Download Mode**.
 3. Open **Odin**, load the `.tar` file into the **`AP`** slot, and **uncheck Auto-Reboot**.
 4. Flash, then hold **Power + Volume Down** until the screen turns black and immediately switch to **Power + Volume Up** to boot straight into recovery.
