@@ -6,6 +6,7 @@ on fs
     mkdir /dev/socket/iwt 0770 system system
     mkdir /dev/socket/iwt/ca 0770 system system
     mkdir /data/vendor 0775 system system
+    mkdir /data/vendor/tee 0700 system system
     mkdir /data/vendor/gatekeeper 0700 system system
     mkdir /data/vendor/keymaster 0775 system system
     chmod 644 /linkerconfig/ld.config.txt
