@@ -102,15 +102,6 @@ lunch twrp_m35x-eng
 mka recoveryimage
 ```
 
-## Key Android 16 Fixes (`m35x`)
-
-- **Isolated vendor linker namespaces:** `ld.config.m35x.txt` copied over `/linkerconfig/ld.config.txt`, `vndk-v33/` keeps `libbinder.so` and excludes duplicate LL-NDK libraries (`libbinder_ndk.so`, `liblog.so`, `libvndksupport.so`, `libcgrouprc.so`).
-- **KeyMint & GateKeeper:** `vendor.keymint-default` launched with `/system/bin/env -i` so it respects `/linkerconfig/ld.config.txt`; `android.hidl.manager@1.2::IServiceManager/default` declared in `system/etc/vintf/manifest.xml`.
-- **Samsung Weaver (`hermesd`):** `system/vold/Weaver1.cpp` checks `AServiceManager_isDeclared()` before waiting on AIDL `IWeaver` and falls back to HIDL `weaver@1.0` via `tryGetService()`.
-- **No spurious Download Mode reboot:** `critical window=0` stripped from `etc/init/keystore2.rc` on `twrp-16.0` and `yarp-16.0`.
-- **Clean Format Data & boot:** Removed `TW_PREPARE_DATA_MEDIA_EARLY := true`, set `AB_OTA_UPDATER := false` and `TW_EXCLUDE_APEX := true`.
-- **Flashlight bridge:** `OF_FL_PATH1` / `AERA_FL_PATH1` pointed at `/tmp/torch` with symlinked `brightness` → `/sys/class/camera/flash/rear_flash` and `max_brightness = 1`.
-
 ## Credits
 
 - **[SavedByLight](https://github.com/SavedByLight/android_device_samsung_m35x):** Base TWRP device tree for `m35x`
