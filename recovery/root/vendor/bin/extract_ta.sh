@@ -29,7 +29,35 @@ if [ -e "/dev/block/mapper/system" ] && mount -o ro "/dev/block/mapper/system" "
   SYS_REL=$(grep -m1 '^ro.build.version.release=' /tmp/system/system/build.prop 2>/dev/null | cut -d= -f2)
   SYS_PATCH=$(grep -m1 '^ro.build.version.security_patch=' /tmp/system/system/build.prop 2>/dev/null | cut -d= -f2)
   [ -n "$SYS_REL" ] && /system/bin/resetprop ro.build.version.release "$SYS_REL"
-  [ -n "$SYS_PATCH" ] && /system/bin/resetprop ro.build.version.security_patch "$SYS_PATCH"
+  # In recovery boot, SBOOT leaves ICCC patchlevels uninitialized (0xFFFF8300),
+  # so SKeyMint falls back to boot_patchlevel = YYYYMM01 (day 01) derived from
+  # ro.build.version.security_patch. On firmwares with patch day > 01 (e.g.
+  # 2026-11-05), km_check_key_os_version_patchlevels rejects the keyblob with
+  # -33 (INVALID_KEY_BLOB: 20261105 > 20261101). Setting the next month's 01
+  # (e.g. 2026-12-01) lets SKeyMint return -62 (KEY_REQUIRES_UPGRADE), which
+  # recovery upgrades purely in /tmp/keymaster_key_blob/ without modifying
+  # /metadata or /data keyblobs on disk.
+  if [ -n "$SYS_PATCH" ]; then
+    KM_PATCH="$SYS_PATCH"
+    case "$SYS_PATCH" in
+      [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9])
+        _y=$(echo "$SYS_PATCH" | cut -d- -f1)
+        _m=$(echo "$SYS_PATCH" | cut -d- -f2 | sed 's/^0*//')
+        _d=$(echo "$SYS_PATCH" | cut -d- -f3 | sed 's/^0*//')
+        [ -z "$_m" ] && _m=0
+        [ -z "$_d" ] && _d=0
+        if [ "$_d" -gt 1 ]; then
+          _m=$((_m + 1))
+          if [ "$_m" -gt 12 ]; then
+            _m=1
+            _y=$((_y + 1))
+          fi
+          KM_PATCH=$(printf "%04d-%02d-01" "$_y" "$_m")
+        fi
+        ;;
+    esac
+    /system/bin/resetprop ro.build.version.security_patch "$KM_PATCH"
+  fi
   umount "/tmp/system"
 fi
 rmdir "/tmp/system" 2>/dev/null || true
