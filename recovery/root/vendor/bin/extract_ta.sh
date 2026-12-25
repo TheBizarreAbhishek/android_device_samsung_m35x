@@ -34,13 +34,13 @@ if [ -e "/dev/block/mapper/system" ] && mount -o ro "/dev/block/mapper/system" "
 fi
 rmdir "/tmp/system" 2>/dev/null || true
 
-mkdir -p "/tmp/vendor"
+# Stage TAs into /tmp/tee first so a read-only stock /vendor mount from
+# recovery cannot make mkdir/cp into /vendor/tee fail with EROFS/EBUSY.
+rm -rf "/tmp/tee"
+mkdir -p "/tmp/tee/driver" "/tmp/vendor"
 if mount -o ro "/dev/block/mapper/vendor" "/tmp/vendor"; then
   VND_PATCH=$(grep -m1 '^ro.vendor.build.security_patch=' /tmp/vendor/build.prop 2>/dev/null | cut -d= -f2)
   [ -n "$VND_PATCH" ] && /system/bin/resetprop ro.vendor.build.security_patch "$VND_PATCH"
-
-  mkdir -p "/vendor/tee/driver"
-  chmod 755 "/vendor/tee" "/vendor/tee/driver"
 
   for ta in \
     "driver/00000000-0000-0000-0000-53626f786476" \
@@ -50,17 +50,30 @@ if mount -o ro "/dev/block/mapper/vendor" "/tmp/vendor"; then
     "00000000-0000-0000-0000-474154454b45" \
     "00000000-0000-0000-0000-487641557457"; do
     if [ -f "/tmp/vendor/tee/$ta" ]; then
-      cp -p "/tmp/vendor/tee/$ta" "/vendor/tee/$ta"
+      cp -p "/tmp/vendor/tee/$ta" "/tmp/tee/$ta"
     fi
   done
 
   umount "/tmp/vendor"
 fi
-
 rmdir "/tmp/vendor" 2>/dev/null || rm -rf "/tmp/vendor"
 
 # Ensure stock /vendor is not hiding ramdisk /vendor/lib64 & /vendor/tee
 umount -l /vendor 2>/dev/null || true
+
+# Copy staged TAs into ramdisk /vendor/tee (retry briefly if /vendor was mounted read-only)
+mkdir -p "/vendor/tee/driver" 2>/dev/null || { umount -l /vendor 2>/dev/null || true; sleep 0.2; mkdir -p "/vendor/tee/driver"; }
+chmod 755 "/vendor/tee" "/vendor/tee/driver" 2>/dev/null || true
+cp -pf /tmp/tee/driver/* "/vendor/tee/driver/" 2>/dev/null || true
+for f in /tmp/tee/00000000-*; do
+  [ -f "$f" ] && cp -pf "$f" "/vendor/tee/" 2>/dev/null || true
+done
+rm -rf "/tmp/tee"
+
+# Fail-safe: verify KeyMint TA is actually present in ramdisk /vendor/tee before starting TEE
+if [ ! -f "/vendor/tee/00000000-0000-0000-0000-4b45594d5354" ]; then
+  echo "extract_ta: WARNING: /vendor/tee KeyMint TA missing!" > /dev/kmsg
+fi
 
 setprop "crypto.ready" "1"
 
