@@ -105,6 +105,8 @@ jobs:
           mkdir -p "$tree"
           rsync -a --exclude .git --exclude .github "$GITHUB_WORKSPACE/" "$tree/"
           chmod 755 "$tree/recovery/root/vendor/bin/extract_ta.sh" "$tree/recovery/root/system/bin/postrecoveryboot.sh"
+          # OF_MAINTAINER_AVATAR is not wired in OrangeFox fox_16.0; replace the theme avatar directly.
+          cp -f "$tree/maintainer.png" "$OFOX_DIR/bootable/recovery/gui/theme/portrait_hdpi/images/Default/About/maintainer.png"
           echo "COMMIT_ID=$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" >> "$GITHUB_ENV"
           echo "BUILD_DATE=$(date +%Y%m%d)" >> "$GITHUB_ENV"
 
