@@ -108,6 +108,47 @@ jobs:
           sed -i '/critical window=0/d; /Reboot to bootloader if Keystore/d' "$TWRP_DIR/bootable/recovery/etc/init/keystore2.rc"
           ! grep -q 'critical window=0' "$TWRP_DIR/bootable/recovery/etc/init/keystore2.rc"
           cat "$TWRP_DIR/bootable/recovery/etc/init/keystore2.rc"
+          echo "=== Patch non-A/B BootControlClient guards (Issue #38 in 0315dbb5) ==="
+          python3 - <<'PYPATCH'
+          import re
+          pm_path = "/home/runner/twrp/bootable/recovery/partitionmanager.cpp"
+          pm = open(pm_path).read()
+          old_pm = """std::string TWPartitionManager::GetSuperPartition() {
+            std::string super_device = "super";
+            if (const auto module = BootControlClient::WaitForService()) {
+              super_device = fs_mgr_get_super_partition_name(module->GetCurrentSlot());
+            } else {
+              // No boot control HAL is available.
+              LOGINFO("Boot control HAL unavailable, using static super partition path\\n");
+            }
+            return GetByNamePath(super_device);
+          }"""
+          new_pm = """std::string TWPartitionManager::GetSuperPartition() {
+            std::string super_device = "super";
+          #ifdef AB_OTA_UPDATER
+            if (const auto module = BootControlClient::WaitForService()) {
+              super_device = fs_mgr_get_super_partition_name(module->GetCurrentSlot());
+            } else {
+              // No boot control HAL is available.
+              LOGINFO("Boot control HAL unavailable, using static super partition path\\n");
+            }
+          #else
+            LOGINFO("Non-A/B device, using static super partition path\\n");
+          #endif
+            return GetByNamePath(super_device);
+          }"""
+          assert old_pm in pm, "GetSuperPartition block not found"
+          open(pm_path, "w").write(pm.replace(old_pm, new_pm, 1))
+
+          rp_path = "/home/runner/twrp/bootable/recovery/twrpRepacker.cpp"
+          rp = open(rp_path).read()
+          start = rp.index("\t// A/B with dedicated recovery partition\n")
+          end_marker = "\t\t// if we reach here, something is awry - bale out\n\t\treturn false;\n\t}\n"
+          end = rp.index(end_marker, start) + len(end_marker)
+          rp = rp[:start] + "#ifdef AB_OTA_UPDATER\n" + rp[start:end] + "#endif\n" + rp[end:]
+          open(rp_path, "w").write(rp)
+          print("Patched partitionmanager.cpp and twrpRepacker.cpp cleanly!")
+          PYPATCH
 
       - name: Install device tree
         shell: bash
