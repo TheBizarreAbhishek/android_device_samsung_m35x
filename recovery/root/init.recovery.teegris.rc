@@ -14,6 +14,7 @@ on fs
     chmod 444 /linkerconfig/ld.config.txt
 
 on property:crypto.ready=1
+    exec - root root -- /system/bin/umount -l /vendor
     chmod 644 /linkerconfig/ld.config.txt
     copy /system/etc/ld.config.m35x.txt /linkerconfig/ld.config.txt
     chmod 444 /linkerconfig/ld.config.txt
@@ -25,6 +26,7 @@ on property:vendor.tzdaemon=Ready
     start tzts_service
 
 on property:vendor.tzts_daemon=Ready
+    exec - root root -- /system/bin/umount -l /vendor
     mkdir /data/vendor/gatekeeper 0700 system system
     mkdir /data/vendor/keymaster 0775 system system
     start vendor.keymint-default
@@ -35,6 +37,7 @@ on property:init.svc.vendor.keymint-default=running
     restart keystore2
 
 on property:ro.crypto.metadata.enabled=true
+    exec - root root -- /system/bin/umount -l /vendor
     restart hermesd
 
 # Wait until ALL users (including User 150 / Secure Folder) are decrypted
