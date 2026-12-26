@@ -243,6 +243,54 @@ jobs:
           PYWEAVER
           fi
 
+          echo "=== Patch partitionmanager.cpp (auto-stop TEE daemons before unmounting /vendor) ==="
+          SRC_DIR="$SRC_DIR" python3 - <<'PYVENDOR'
+          import os, re, sys
+          pm_path = os.path.join(os.environ["SRC_DIR"], "bootable/recovery/partitionmanager.cpp")
+          if not os.path.isfile(pm_path):
+              print(f"WARN: {pm_path} not found, skipping vendor unmount patch")
+              sys.exit(0)
+          src = open(pm_path).read()
+          if "teegris_vendor_auto_stop" in src:
+              print("OK: partitionmanager.cpp already patched for vendor auto-stop")
+              sys.exit(0)
+          inc = ""
+          if "<cutils/properties.h>" not in src:
+              inc += "#include <cutils/properties.h>\n"
+          if "<unistd.h>" not in src:
+              inc += "#include <unistd.h>\n"
+          if inc:
+              src = inc + src
+          m = re.search(r"int\s+TWPartitionManager::UnMount_By_Path\s*\([^)]*\)\s*\{", src)
+          assert m, f"Could not find TWPartitionManager::UnMount_By_Path in {pm_path}"
+          hook = """
+              // teegris_vendor_auto_stop: allow unmounting /vendor (e.g. zip flashing)
+              // even if secondary users (such as Secure Folder / User 150) were skipped.
+              if (Path == "/vendor" || Path == "/vendor/") {
+                  char dec_buf[PROPERTY_VALUE_MAX] = {0};
+                  char tee_buf[PROPERTY_VALUE_MAX] = {0};
+                  property_get("twrp.decrypt.done", dec_buf, "");
+                  property_get("vendor.TEEGRIS.loaded", tee_buf, "");
+                  if (strcmp(dec_buf, "true") == 0 && strcmp(tee_buf, "true") == 0) {
+                      const char* svcs[] = {
+                          "tz_service",
+                          "tzts_service",
+                          "vendor.keymint-default",
+                          "vendor.gatekeeper-1-0",
+                          "hermesd"
+                      };
+                      for (const char* s : svcs) {
+                          property_set("ctl.stop", s);
+                      }
+                      property_set("vendor.TEEGRIS.loaded", "");
+                      usleep(300000);
+                  }
+              }"""
+          src = src[:m.end()] + hook + src[m.end():]
+          open(pm_path, "w").write(src)
+          print("Patched partitionmanager.cpp for automatic /vendor TEE stop cleanly!")
+          PYVENDOR
+
       - name: Install device tree
         shell: bash
         run: |
