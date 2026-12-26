@@ -262,33 +262,37 @@ jobs:
           if inc:
               src = inc + src
           m = re.search(r"int\s+TWPartitionManager::UnMount_By_Path\s*\([^)]*\)\s*\{", src)
-          assert m, f"Could not find TWPartitionManager::UnMount_By_Path in {pm_path}"
-          hook = """
+          var_name = "Path"
+          if not m:
+              m = re.search(r"bool\s+TWPartitionManager::UnmountByPath\s*\([^)]*\)\s*(?:const\s*)?\{", src)
+              var_name = "path"
+          assert m, f"Could not find TWPartitionManager::UnMount_By_Path/UnmountByPath in {pm_path}"
+          hook = f"""
               // teegris_vendor_auto_stop: allow unmounting /vendor (e.g. zip flashing)
               // even if secondary users (such as Secure Folder / User 150) were skipped.
-              if (Path == "/vendor" || Path == "/vendor/") {
-                  char dec_buf[PROPERTY_VALUE_MAX] = {0};
-                  char tee_buf[PROPERTY_VALUE_MAX] = {0};
+              if ({var_name} == "/vendor" || {var_name} == "/vendor/") {{
+                  char dec_buf[PROPERTY_VALUE_MAX] = {{0}};
+                  char tee_buf[PROPERTY_VALUE_MAX] = {{0}};
                   property_get("twrp.decrypt.done", dec_buf, "");
                   property_get("vendor.TEEGRIS.loaded", tee_buf, "");
-                  if (strcmp(dec_buf, "true") == 0 && strcmp(tee_buf, "true") == 0) {
-                      const char* svcs[] = {
+                  if (strcmp(dec_buf, "true") == 0 && strcmp(tee_buf, "true") == 0) {{
+                      const char* svcs[] = {{
                           "tz_service",
                           "tzts_service",
                           "vendor.keymint-default",
                           "vendor.gatekeeper-1-0",
                           "hermesd"
-                      };
-                      for (const char* s : svcs) {
+                      }};
+                      for (const char* s : svcs) {{
                           property_set("ctl.stop", s);
-                      }
+                      }}
                       property_set("vendor.TEEGRIS.loaded", "");
                       usleep(300000);
-                  }
-              }"""
+                  }}
+              }}"""
           src = src[:m.end()] + hook + src[m.end():]
           open(pm_path, "w").write(src)
-          print("Patched partitionmanager.cpp for automatic /vendor TEE stop cleanly!")
+          print(f"Patched partitionmanager.cpp ({var_name}) for automatic /vendor TEE stop cleanly!")
           PYVENDOR
 
       - name: Install device tree
