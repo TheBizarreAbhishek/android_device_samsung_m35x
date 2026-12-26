@@ -47,6 +47,14 @@ on property:twrp.all.users.decrypted=true
     stop hermesd
     exec - root root -- /system/bin/umount -l /vendor
 
+# Allow unmounting /vendor (e.g. before ZIP flashing) when secondary users were skipped.
+on property:twrp.vendor.unmount_prep=1
+    stop tz_service
+    stop tzts_service
+    stop vendor.keymint-default
+    stop vendor.gatekeeper-1-0
+    stop hermesd
+
 service tz_service /vendor/bin/tzdaemon
     user root
     group root system readproc
